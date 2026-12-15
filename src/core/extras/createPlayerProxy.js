@@ -1,6 +1,7 @@
 import { getRef } from '../nodes/Node'
 import { clamp, uuid } from '../utils'
 import * as THREE from './three'
+import { normalizeExit } from './anchorExit'
 
 const HEALTH_MAX = 100
 
@@ -114,6 +115,8 @@ export function createPlayerProxy(entity, player) {
       if (opts.freeze) effect.freeze = opts.freeze
       if (opts.turn) effect.turn = opts.turn
       if (opts.duration) effect.duration = opts.duration
+      const exit = normalizeExit(opts.exit)
+      if (exit) effect.exit = exit
       if (opts.cancellable) {
         effect.cancellable = opts.cancellable
         delete effect.freeze // overrides

@@ -11,6 +11,7 @@ import { Emotes } from '../extras/playerEmotes'
 import { ControlPriorities } from '../extras/ControlPriorities'
 import { isBoolean, isNumber } from 'lodash-es'
 import { hasRank, Ranks } from '../extras/ranks'
+import { anchorExitPose } from '../extras/anchorExit'
 
 const UP = new THREE.Vector3(0, 1, 0)
 const DOWN = new THREE.Vector3(0, -1, 0)
@@ -439,6 +440,7 @@ export class PlayerLocal extends Entity {
     if (!anchor && this.capsuleDisabled) {
       this.capsule.setActorFlag(PHYSX.PxActorFlagEnum.eDISABLE_SIMULATION, false)
       this.capsuleDisabled = false
+      this.leaveAnchor()
     }
 
     if (anchor) {
@@ -1126,6 +1128,8 @@ export class PlayerLocal extends Entity {
 
     // if we're anchored, force into that pose
     if (anchor) {
+      if (!this.lastAnchorMatrix) this.lastAnchorMatrix = new THREE.Matrix4()
+      this.lastAnchorMatrix.copy(anchor)
       this.base.position.setFromMatrixPosition(anchor)
       this.base.quaternion.setFromRotationMatrix(anchor)
       const pose = this.capsule.getGlobalPose()
@@ -1189,8 +1193,35 @@ export class PlayerLocal extends Entity {
     this.control.camera.quaternion.copy(this.cam.quaternion)
   }
 
+  // remember where the player was before an anchor took hold, and how to leave it (effect.exit)
+  trackAnchor(effect) {
+    if (!effect?.anchorId) return
+    if (!this.getAnchorMatrix()) {
+      this.anchorEnter = { position: this.base.position.clone(), quaternion: this.base.quaternion.clone() }
+    }
+    this.anchorExit = effect.exit ?? null
+  }
+
+  // the anchor released us: move to effect.exit ('restore' or an offset in the anchor's space), if given
+  leaveAnchor() {
+    const exit = this.anchorExit
+    const enter = this.anchorEnter
+    this.anchorExit = null
+    this.anchorEnter = null
+    if (exit === 'restore' && enter) {
+      const rotationY = new THREE.Euler().setFromQuaternion(enter.quaternion, 'YXZ').y
+      this.base.rotation.set(0, this.base.rotation.y, 0)
+      this.teleport({ position: enter.position, rotationY })
+    } else if (Array.isArray(exit) && exit.length === 3 && this.lastAnchorMatrix) {
+      const { position, rotationY } = anchorExitPose(this.lastAnchorMatrix.elements, exit)
+      this.base.rotation.set(0, this.base.rotation.y, 0)
+      this.teleport({ position, rotationY })
+    }
+  }
+
   setEffect(effect, onEnd) {
     if (this.data.effect === effect) return
+    this.trackAnchor(effect)
     if (this.data.effect) {
       this.data.effect = null
       this.onEffectEnd?.()
@@ -1276,6 +1307,7 @@ export class PlayerLocal extends Entity {
       avatarChanged = true
     }
     if (data.hasOwnProperty('ef')) {
+      this.trackAnchor(data.ef)
       if (this.data.effect) {
         this.data.effect = null
         this.onEffectEnd?.()
