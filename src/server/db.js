@@ -1,4 +1,3 @@
-import Knex from 'knex'
 import moment from 'moment'
 import fs from 'fs-extra'
 import path from 'path'
@@ -7,32 +6,18 @@ import { importApp } from '../core/extras/appTools'
 import { defaults } from 'lodash-es'
 import { Ranks } from '../core/extras/ranks'
 import { assets } from './assets'
+import { createKnex, isPostgres } from './dbConnect'
 
 let db
 
 export async function getDB({ worldDir }) {
   if (!db) {
-    const isPostgres = process.env.DB_URI?.startsWith('postgres://') || process.env.DB_URI?.startsWith('postgresql://')
-    if (isPostgres) {
+    db = createKnex({ worldDir })
+    if (isPostgres()) {
       const schema = process.env.DB_SCHEMA || 'public'
-      db = Knex({
-        client: 'pg',
-        connection: process.env.DB_URI,
-        pool: { min: 2, max: 10 },
-        searchPath: [schema],
-        useNullAsDefault: true,
-      })
       if (schema !== 'public') {
         await db.raw(`CREATE SCHEMA IF NOT EXISTS ??`, [schema])
       }
-    } else {
-      db = Knex({
-        client: 'better-sqlite3',
-        connection: {
-          filename: path.join(worldDir, '/db.sqlite'),
-        },
-        useNullAsDefault: true,
-      })
     }
     await migrate(db)
   }
