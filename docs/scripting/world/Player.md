@@ -77,7 +77,7 @@ Removes health from the player. Health cannot go below zero.
 
 Adds health to the player. Health cannot go above 100.
 
-### `.applyEffect({ anchor, emote, snare, freeze, turn, duration, cancellable, onEnd })`
+### `.applyEffect({ anchor, emote, snare, freeze, turn, duration, cancellable, exit, onEnd })`
 
 Applies an effect to the player. If the player already has an effect, it is replaced. If this function is called with `null` it removes any active effect.
 
@@ -96,6 +96,11 @@ All options are optional.
 **duration**: how long this effect should last in seconds.
 
 **cancellable**: whether any movement keys will cancel the effect. if enabled, freeze is ignored.
+
+**exit**: where the player goes when an anchored effect ends. Omit it to stay where the anchor left you (the
+anchor is often inside furniture, so the player may pop up on top of it). `'restore'` returns the player to where
+they stood when the anchor took hold. A `Vector3` or `[x, y, z]` is an offset in the anchor's local space, e.g.
+`[0, -0.4, -0.8]` for a step forward and down from a seat; the player then faces the anchor's forward direction.
 
 **onEnd**: a function that should be called either at the end of the `duration` or when the player moves if `cancellable`.
 
