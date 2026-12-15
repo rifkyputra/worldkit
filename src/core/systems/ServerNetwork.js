@@ -8,6 +8,7 @@ import { cloneDeep, isNumber } from 'lodash-es'
 import * as THREE from '../extras/three'
 import { Ranks } from '../extras/ranks'
 import { sanitizeEntityModify } from '../../server/authz'
+import { validateSetting } from '../settingsSchema'
 
 const SAVE_INTERVAL = parseInt(process.env.SAVE_INTERVAL || '60') // seconds
 const PING_RATE = 10 // seconds
@@ -571,6 +572,9 @@ export class ServerNetwork extends System {
   onSettingsModified = (socket, data) => {
     if (!socket.player.isBuilder())
       return console.error('player attempted to modify settings without builder permission')
+    if (!data || !validateSetting(data.key, data.value)) {
+      return console.error('player attempted to set an invalid setting', data?.key)
+    }
     this.world.settings.set(data.key, data.value)
     this.send('settingsModified', data, socket.id)
   }
