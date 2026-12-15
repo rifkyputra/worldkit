@@ -626,6 +626,12 @@ function Prefs({ world, hidden }) {
   )
 }
 
+const toneMappingOptions = [
+  { label: 'ACES', value: 'aces' },
+  { label: 'AgX', value: 'agx' },
+  { label: 'Neutral', value: 'neutral' },
+  { label: 'None', value: 'none' },
+]
 const voiceChatOptions = [
   { label: 'Disabled', value: 'disabled' },
   { label: 'Spatial', value: 'spatial' },
@@ -647,6 +653,7 @@ function World({ world, hidden }) {
   const [voice, setVoice] = useState(world.settings.voice)
   const [playerLimit, setPlayerLimit] = useState(world.settings.playerLimit)
   const [ao, setAO] = useState(world.settings.ao)
+  const [toneMapping, setToneMapping] = useState(world.settings.toneMapping || 'aces')
   const [rank, setRank] = useState(world.settings.rank)
   useEffect(() => {
     const onChange = changes => {
@@ -658,6 +665,7 @@ function World({ world, hidden }) {
       if (changes.voice) setVoice(changes.voice.value)
       if (changes.playerLimit) setPlayerLimit(changes.playerLimit.value)
       if (changes.ao) setAO(changes.ao.value)
+      if (changes.toneMapping) setToneMapping(changes.toneMapping.value || 'aces')
       if (changes.rank) setRank(changes.rank.value)
     }
     world.settings.on('change', onChange)
@@ -759,6 +767,13 @@ function World({ world, hidden }) {
             falseLabel='Off'
             value={ao}
             onChange={value => world.settings.set('ao', value, true)}
+          />
+          <FieldSwitch
+            label='Tone Mapping'
+            hint='How colours are mapped to the screen. ACES is filmic and the default; None shows unlit and toon colours as authored.'
+            options={toneMappingOptions}
+            value={toneMapping}
+            onChange={value => world.settings.set('toneMapping', value, true)}
           />
           {isAdmin && world.settings.hasAdminCode && (
             <FieldToggle

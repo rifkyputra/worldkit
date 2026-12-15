@@ -112,8 +112,9 @@ export class ClientGraphics extends System {
       preset: SMAAPreset.ULTRA,
     })
     this.tonemapping = new ToneMappingEffect({
-      mode: ToneMappingMode.ACES_FILMIC,
+      mode: toneMappingMode(this.world.settings.toneMapping),
     })
+    this.toneMappingEnabled = this.world.settings.toneMapping !== 'none'
     this.effectPass = new EffectPass(this.world.camera)
     this.updatePostProcessingEffects()
     this.composer.addPass(this.effectPass)
@@ -238,6 +239,11 @@ export class ClientGraphics extends System {
       this.aoPass.enabled = changes.ao.value && this.world.prefs.ao
       console.log(this.aoPass.enabled)
     }
+    if (changes.toneMapping) {
+      this.tonemapping.mode = toneMappingMode(changes.toneMapping.value)
+      this.toneMappingEnabled = changes.toneMapping.value !== 'none'
+      this.updatePostProcessingEffects()
+    }
   }
 
   updatePostProcessingEffects() {
@@ -246,7 +252,7 @@ export class ClientGraphics extends System {
       effects.push(this.bloom)
     }
     effects.push(this.smaa)
-    effects.push(this.tonemapping)
+    if (this.toneMappingEnabled) effects.push(this.tonemapping)
     this.effectPass.setEffects(effects)
     this.effectPass.recompile()
   }
@@ -255,4 +261,11 @@ export class ClientGraphics extends System {
     this.resizer.disconnect()
     this.viewport.removeChild(this.renderer.domElement)
   }
+}
+
+// world setting `toneMapping` -> postprocessing mode ('none' skips the effect; null and unknown values are ACES)
+function toneMappingMode(value) {
+  if (value === 'agx') return ToneMappingMode.AGX
+  if (value === 'neutral') return ToneMappingMode.NEUTRAL
+  return ToneMappingMode.ACES_FILMIC
 }

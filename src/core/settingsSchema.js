@@ -17,6 +17,7 @@ const VALIDATORS = {
   rank: v => v === null || v === 0 || v === 1 || v === 2,
   playerLimit: v => v === null || (Number.isInteger(v) && v >= 0),
   ao: isNullableBoolean,
+  toneMapping: v => v === null || v === 'aces' || v === 'agx' || v === 'neutral' || v === 'none',
 }
 
 // `rank` is the base rank of every player, so changing it hands out permissions: admins only.

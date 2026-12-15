@@ -16,6 +16,7 @@ export class Settings extends System {
     this.rank = null
     this.playerLimit = null
     this.ao = null
+    this.toneMapping = null // null | 'aces' | 'agx' | 'neutral' | 'none'; null means aces
 
     this.changes = null
   }
@@ -38,6 +39,7 @@ export class Settings extends System {
     this.rank = data.rank
     this.playerLimit = data.playerLimit
     this.ao = data.ao
+    this.toneMapping = data.toneMapping ?? null
     this.emit('change', {
       title: { value: this.title },
       desc: { value: this.desc },
@@ -48,6 +50,7 @@ export class Settings extends System {
       rank: { value: this.rank },
       playerLimit: { value: this.playerLimit },
       ao: { value: this.ao },
+      toneMapping: { value: this.toneMapping },
     })
   }
 
@@ -62,6 +65,7 @@ export class Settings extends System {
       rank: this.rank,
       playerLimit: this.playerLimit,
       ao: this.ao,
+      toneMapping: this.toneMapping,
     }
   }
 
