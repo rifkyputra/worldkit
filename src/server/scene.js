@@ -18,15 +18,23 @@ export async function syncSceneHyp({ db, assets, buffer, now = new Date().toISOS
   if (recorded?.value === hash) return { changed: false, hash }
 
   const app = await importApp(new File([buffer], 'scene.hyp', { type: 'application/octet-stream' }))
+  // Asset storage names each file `<sha256>.<ext>` of its bytes. A hand-built .hyp may use other names, so
+  // point the blueprint at the stored name instead of a file that will never exist.
+  let blueprintJson = JSON.stringify(app.blueprint)
   for (const asset of app.assets) {
     const filename = asset.url.split('asset://').pop()
     const bytes = Buffer.from(await asset.file.arrayBuffer())
     await assets.upload(new File([bytes], filename, { type: 'application/octet-stream' }))
+    const stored = `${createHash('sha256').update(bytes).digest('hex')}.${filename.split('.').pop().toLowerCase()}`
+    if (stored !== filename) {
+      console.warn(`[scene] ${filename} is stored as ${stored}; the scene now points there`)
+      blueprintJson = blueprintJson.split(JSON.stringify(asset.url).slice(1, -1)).join(`asset://${stored}`)
+    }
   }
 
   const existing = await db('blueprints').where('id', SCENE_ID).first()
   const prevVersion = existing ? JSON.parse(existing.data).version || 0 : -1
-  const blueprint = { ...app.blueprint, id: SCENE_ID, version: prevVersion + 1, preload: true, scene: true }
+  const blueprint = { ...JSON.parse(blueprintJson), id: SCENE_ID, version: prevVersion + 1, preload: true, scene: true }
   const data = JSON.stringify(blueprint)
   if (existing) {
     await db('blueprints').where('id', SCENE_ID).update({ data, updatedAt: now })

@@ -1,6 +1,7 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import Knex from 'knex'
+import { createHash } from 'node:crypto'
 import { syncSceneHyp, SCENE_ID } from '../src/server/scene.js'
 
 function makeHyp(blueprint, files) {
@@ -10,6 +11,9 @@ function makeHyp(blueprint, files) {
   size.writeUInt32LE(header.length, 0)
   return Buffer.concat([size, header, ...files.map(f => f.bytes)])
 }
+
+// the name asset storage gives a file: `<sha256 of its bytes>.<ext>`
+const stored = f => `${createHash('sha256').update(f.bytes).digest('hex')}.${f.url.split('.').pop()}`
 
 const dbs = []
 after(() => Promise.all(dbs.map(db => db.destroy())))
@@ -41,7 +45,7 @@ test('installs a fresh scene: blueprint, entity, assets and hash', async () => {
   const bp = JSON.parse((await db('blueprints').where('id', SCENE_ID).first()).data)
   assert.equal(bp.id, SCENE_ID)
   assert.equal(bp.name, 'Island')
-  assert.equal(bp.model, glb.url)
+  assert.equal(bp.model, `asset://${stored(glb)}`)
   assert.equal(bp.scene, true)
   assert.equal(bp.preload, true)
   assert.deepEqual(assets.uploaded.map(a => a.name), ['aaa.glb', 'bbb.js'])
@@ -72,6 +76,26 @@ test('changed file replaces the existing scene, bumps version, keeps one entity'
   assert.equal(r.changed, true)
   assert.equal(r.version, 8)
   const bp = JSON.parse((await db('blueprints').where('id', SCENE_ID).first()).data)
-  assert.equal(bp.model, glb2.url)
+  assert.equal(bp.model, `asset://${stored(glb2)}`)
   assert.equal((await db('entities')).length, 1)
+})
+
+test('asset names that are not the content hash are rewritten to the stored name', async () => {
+  const db = await makeDb()
+  const assets = fakeAssets()
+  const hyp = makeHyp({ id: 'x', name: 'Island', model: glb.url, script: js.url, props: { sky: { url: glb.url } } }, [glb, js])
+  await syncSceneHyp({ db, assets, buffer: hyp, uuid: () => 'e1' })
+  const bp = JSON.parse((await db('blueprints').where('id', SCENE_ID).first()).data)
+  assert.equal(bp.model, `asset://${stored(glb)}`)
+  assert.equal(bp.script, `asset://${stored(js)}`)
+  assert.equal(bp.props.sky.url, `asset://${stored(glb)}`)
+})
+
+test('asset names that already are the content hash are kept', async () => {
+  const db = await makeDb()
+  const bytes = Buffer.from('hashed-model')
+  const url = `asset://${createHash('sha256').update(bytes).digest('hex')}.glb`
+  const hyp = makeHyp({ id: 'x', name: 'Island', model: url, props: {} }, [{ type: 'model', url, bytes }])
+  await syncSceneHyp({ db, assets: fakeAssets(), buffer: hyp, uuid: () => 'e1' })
+  assert.equal(JSON.parse((await db('blueprints').where('id', SCENE_ID).first()).data).model, url)
 })
