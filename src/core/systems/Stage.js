@@ -161,6 +161,9 @@ export class Stage extends System {
       get id() {
         return raw.uuid
       },
+      get name() {
+        return raw.name
+      },
       get textureX() {
         return textures[0]?.offset.x
       },
