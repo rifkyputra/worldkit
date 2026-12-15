@@ -88,8 +88,15 @@ export function loadConfig() {
   const maxUploadSize = int('PUBLIC_MAX_UPLOAD_SIZE', undefined)
   if (maxUploadSize === undefined) throw new Error('[config] PUBLIC_MAX_UPLOAD_SIZE must be set')
 
+  // Optional scene-as-code: a .hyp file that replaces the $scene app whenever its content changes.
+  const sceneHyp = process.env.SCENE_HYP || null
+  if (sceneHyp && !sceneHyp.toLowerCase().endsWith('.hyp')) {
+    throw new Error('[config] SCENE_HYP must point to a .hyp file')
+  }
+
   return {
     world,
+    sceneHyp,
     port,
     host,
     jwtSecret,

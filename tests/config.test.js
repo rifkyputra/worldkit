@@ -23,7 +23,7 @@ function withEnv(env, fn) {
   const saved = { ...process.env }
   // clear the keys we care about, then apply
   for (const k of Object.keys(baseEnv())) delete process.env[k]
-  for (const k of ['OPEN_WORLD', 'PHYSICS', 'TICK_HZ', 'NETWORK_HZ', 'HOST']) delete process.env[k]
+  for (const k of ['SCENE_HYP', 'OPEN_WORLD', 'PHYSICS', 'TICK_HZ', 'NETWORK_HZ', 'HOST']) delete process.env[k]
   Object.assign(process.env, env)
   try {
     return fn()
@@ -80,4 +80,12 @@ test('s3 assets require ASSETS_S3_URI', () => {
   withEnv(baseEnv({ ASSETS: 's3' }), () => {
     assert.throws(() => loadConfig(), /ASSETS_S3_URI/)
   })
+})
+
+test('SCENE_HYP: unset is null, .hyp accepted, other extensions rejected', () => {
+  withEnv(baseEnv(), () => assert.equal(loadConfig().sceneHyp, null))
+  withEnv(baseEnv({ SCENE_HYP: 'worlds/lounge/scene.hyp' }), () => {
+    assert.equal(loadConfig().sceneHyp, 'worlds/lounge/scene.hyp')
+  })
+  withEnv(baseEnv({ SCENE_HYP: 'scene.glb' }), () => assert.throws(() => loadConfig(), /SCENE_HYP/))
 })

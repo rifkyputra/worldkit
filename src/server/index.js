@@ -20,6 +20,7 @@ import { Storage } from './Storage'
 import { assets } from './assets'
 import { collections } from './collections'
 import { cleaner } from './cleaner'
+import { syncSceneHyp } from './scene'
 
 // validate + normalize all env once; fail-fast on insecure settings
 const config = loadConfig()
@@ -41,6 +42,17 @@ await collections.init({ rootDir, worldDir })
 
 // init db
 const db = await getDB({ worldDir })
+
+// scene-as-code: replace the $scene app when SCENE_HYP's content changed
+if (config.sceneHyp) {
+  const scenePath = path.resolve(rootDir, config.sceneHyp)
+  const result = await syncSceneHyp({ db, assets, buffer: await fs.readFile(scenePath) })
+  console.log(
+    result.changed
+      ? `[scene] installed ${scenePath} as $scene v${result.version}`
+      : `[scene] ${scenePath} unchanged`
+  )
+}
 
 // init cleaner
 await cleaner.init({ db })
