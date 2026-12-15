@@ -103,6 +103,11 @@ npm start
 # Clean orphaned assets (experimental)
 npm run world:clean
 
+# World spawn and settings without the browser (stop the server first)
+npm run world:config -- get
+npm run world:config -- set spawn '{"position":[0,1,0],"quaternion":[0,0,0,1]}'
+npm run world:config -- set settings '{"title":"My world","playerLimit":20}'
+
 # Viewer only (development)
 npm run viewer:dev
 
