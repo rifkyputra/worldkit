@@ -32,3 +32,9 @@ a free spot. Rollback: revert.
 
 Browser: a test app with an anchor inside a box collider. Leaving with `exit` omitted pops on top as today;
 `'restore'` returns to the start; an offset lands in front. The remote view matches. `npm test`, lint, build.
+
+Review (2026-12-15): the exit math moved to `src/core/extras/anchorExit.js` (`anchorExitPose`, `normalizeExit`),
+plain numbers so `tests/anchor-exit.test.js` can run it in Node. Writing that test showed the first version took
+the yaw from `Quaternion.setFromRotationMatrix()` on the anchor's world matrix, which assumes no scale: on a
+scaled anchor the player faced the wrong way (e.g. -2.29 rad instead of -2.10 at scale 2). The yaw now comes
+from the matrix's forward column, which is right at any uniform scale.

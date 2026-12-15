@@ -11,6 +11,7 @@ import { Emotes } from '../extras/playerEmotes'
 import { ControlPriorities } from '../extras/ControlPriorities'
 import { isBoolean, isNumber } from 'lodash-es'
 import { hasRank, Ranks } from '../extras/ranks'
+import { anchorExitPose } from '../extras/anchorExit'
 
 const UP = new THREE.Vector3(0, 1, 0)
 const DOWN = new THREE.Vector3(0, -1, 0)
@@ -1200,10 +1201,9 @@ export class PlayerLocal extends Entity {
       this.base.rotation.set(0, this.base.rotation.y, 0)
       this.teleport({ position: enter.position, rotationY })
     } else if (Array.isArray(exit) && exit.length === 3 && this.lastAnchorMatrix) {
-      const position = new THREE.Vector3().fromArray(exit).applyMatrix4(this.lastAnchorMatrix)
-      const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(q1.setFromRotationMatrix(this.lastAnchorMatrix))
+      const { position, rotationY } = anchorExitPose(this.lastAnchorMatrix.elements, exit)
       this.base.rotation.set(0, this.base.rotation.y, 0)
-      this.teleport({ position, rotationY: Math.atan2(-forward.x, -forward.z) })
+      this.teleport({ position, rotationY })
     }
   }
 

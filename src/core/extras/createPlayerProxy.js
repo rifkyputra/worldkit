@@ -1,6 +1,7 @@
 import { getRef } from '../nodes/Node'
 import { clamp, uuid } from '../utils'
 import * as THREE from './three'
+import { normalizeExit } from './anchorExit'
 
 const HEALTH_MAX = 100
 
@@ -114,12 +115,8 @@ export function createPlayerProxy(entity, player) {
       if (opts.freeze) effect.freeze = opts.freeze
       if (opts.turn) effect.turn = opts.turn
       if (opts.duration) effect.duration = opts.duration
-      if (opts.exit === 'restore') effect.exit = 'restore'
-      else if (opts.exit) {
-        const exit = opts.exit.isVector3 ? opts.exit.toArray() : opts.exit
-        if (Array.isArray(exit) && exit.length === 3 && exit.every(Number.isFinite)) effect.exit = [...exit]
-        else console.warn('[applyEffect] exit must be "restore" or a Vector3 / [x, y, z]')
-      }
+      const exit = normalizeExit(opts.exit)
+      if (exit) effect.exit = exit
       if (opts.cancellable) {
         effect.cancellable = opts.cancellable
         delete effect.freeze // overrides
