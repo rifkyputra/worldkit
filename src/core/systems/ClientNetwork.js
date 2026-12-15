@@ -26,9 +26,15 @@ export class ClientNetwork extends System {
 
   init({ wsUrl, name, avatar }) {
     const authToken = storage.get('authToken')
-    let url = `${wsUrl}?authToken=${authToken}`
-    if (name) url += `&name=${encodeURIComponent(name)}`
-    if (avatar) url += `&avatar=${encodeURIComponent(avatar)}`
+    // Build the query from only the params we actually have. A missing authToken must be omitted,
+    // not sent as the literal string "null" — the server would try (and fail) to verify "null" as a
+    // JWT, logging an error for every first-time visitor.
+    const params = new URLSearchParams()
+    if (authToken) params.set('authToken', authToken)
+    if (name) params.set('name', name)
+    if (avatar) params.set('avatar', avatar)
+    const query = params.toString()
+    const url = query ? `${wsUrl}?${query}` : wsUrl
     this.ws = new WebSocket(url)
     this.ws.binaryType = 'arraybuffer'
     this.ws.addEventListener('message', this.onPacket)
@@ -60,9 +66,11 @@ export class ClientNetwork extends System {
     const form = new FormData()
     form.append('file', file)
     const url = `${this.apiUrl}/upload`
+    const authToken = storage.get('authToken')
     await fetch(url, {
       method: 'POST',
       body: form,
+      headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
     })
   }
 
