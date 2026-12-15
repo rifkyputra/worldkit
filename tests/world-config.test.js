@@ -81,3 +81,10 @@ test('cli: refuses to write while a server answers on PORT, unless --force', asy
     server.close()
   }
 })
+
+test('cli: @file is read relative to the folder the command was typed in (INIT_CWD)', async () => {
+  fs.writeFileSync(path.join(worldDir, 'patch.json'), '{"title":"From file"}')
+  await cli(['set', 'settings', '@patch.json'], { INIT_CWD: worldDir })
+  const { stdout } = await cli(['get', 'settings'])
+  assert.equal(JSON.parse(stdout).title, 'From file')
+})

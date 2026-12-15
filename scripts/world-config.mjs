@@ -6,7 +6,9 @@
 //   npm run world:config -- set settings @settings.json
 //
 // The server keeps settings and spawn in memory and writes them back, so `set` refuses while a server
-// answers on 127.0.0.1:$PORT. Stop it first, or pass --force. The world must have booted once (tables exist).
+// answers on 127.0.0.1:$PORT. Stop it first, or pass --force. The probe cannot see a server bound to another
+// address (HOST set to a LAN IP) or on another machine sharing a Postgres DB_URI: stop those yourself.
+// The world must have booted once (tables exist).
 import dotenvFlow from 'dotenv-flow'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -30,7 +32,8 @@ function fail(message, code = 2) {
 
 function readValue(text) {
   if (text === undefined) fail('missing value (JSON or @file)')
-  const json = text.startsWith('@') ? fs.readFileSync(text.slice(1), 'utf8') : text
+  // npm runs scripts from the package root; read @file relative to where the command was typed (INIT_CWD)
+  const json = text.startsWith('@') ? fs.readFileSync(path.resolve(process.env.INIT_CWD || process.cwd(), text.slice(1)), 'utf8') : text
   try {
     return JSON.parse(json)
   } catch (err) {

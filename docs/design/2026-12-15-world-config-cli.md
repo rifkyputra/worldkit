@@ -32,3 +32,7 @@ Writing while the server runs would be overwritten: the probe guards against it.
 
 `tests/world-config.test.js` against a temp sqlite world: get, set spawn, set settings merge, invalid input
 rejected with nothing written, and the probe refusing when a server listens. `npm test`, lint.
+
+Review (2026-12-15): `@file` is resolved against `INIT_CWD` (the folder `npm run` was typed in), since npm runs
+scripts from the package root. The script header states what the server probe cannot see (a server bound to
+another address, or on another machine sharing a Postgres `DB_URI`).
