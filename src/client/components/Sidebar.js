@@ -756,6 +756,7 @@ function World({ world, hidden }) {
           <FieldNumber
             label='Player Limit'
             hint='Set a maximum number of players that can be in the world at one time. Zero means unlimited.'
+            min={0}
             value={playerLimit}
             onChange={value => world.settings.set('playerLimit', value, true)}
           />
