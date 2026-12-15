@@ -8,7 +8,7 @@ import moment from 'moment'
 const world = process.env.WORLD || 'world'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const rootDir = path.join(__dirname, '../')
-const worldDir = path.join(rootDir, world)
+const worldDir = path.resolve(rootDir, world) // absolute WORLD is used as-is
 const backupsDir = path.join(worldDir, 'backups')
 
 // Ensure the backups directory exists inside the world folder
@@ -32,7 +32,9 @@ console.log(`Creating backup: ${backupFileName}`)
 
 try {
   // Use system tar command for compression
-  const tarCommand = `tar -czf "${backupFilePath}" -C "${rootDir}" --exclude="${world}/backups" "${world}"`
+  const worldParent = path.dirname(worldDir)
+  const worldName = path.basename(worldDir)
+  const tarCommand = `tar -czf "${backupFilePath}" -C "${worldParent}" --exclude="${worldName}/backups" "${worldName}"`
 
   console.log('Running tar command...')
   execSync(tarCommand, {

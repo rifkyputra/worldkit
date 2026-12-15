@@ -89,3 +89,10 @@ test('SCENE_HYP: unset is null, .hyp accepted, other extensions rejected', () =>
   })
   withEnv(baseEnv({ SCENE_HYP: 'scene.glb' }), () => assert.throws(() => loadConfig(), /SCENE_HYP/))
 })
+
+test('WORLD: absolute is used as-is, relative joins the project root', async () => {
+  const { resolveWorldDir } = await import('../src/server/config.js')
+  assert.equal(resolveWorldDir('/srv/worldkit/', '/var/lib/lounge/world'), '/var/lib/lounge/world')
+  assert.equal(resolveWorldDir('/srv/worldkit/', 'world'), '/srv/worldkit/world')
+  assert.equal(resolveWorldDir('/srv/worldkit/', '../world'), '/srv/world')
+})

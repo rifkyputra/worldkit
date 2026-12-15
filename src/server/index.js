@@ -12,7 +12,7 @@ import statics from '@fastify/static'
 import multipart from '@fastify/multipart'
 
 import { createServerWorld } from '../core/createServerWorld'
-import { loadConfig } from './config'
+import { loadConfig, resolveWorldDir } from './config'
 import { readJWT } from '../core/utils-server'
 import { Ranks } from '../core/extras/ranks'
 import { getDB } from './db'
@@ -26,7 +26,7 @@ import { syncSceneHyp } from './scene'
 const config = loadConfig()
 
 const rootDir = path.join(__dirname, '../')
-const worldDir = path.join(rootDir, config.world)
+const worldDir = resolveWorldDir(rootDir, config.world)
 const port = config.port
 
 const fastify = Fastify({ logger: { level: 'error' } })

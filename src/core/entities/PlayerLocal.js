@@ -184,6 +184,13 @@ export class PlayerLocal extends Entity {
     this.initCapsule()
     this.initControl()
 
+    // a teleport that arrived before the capsule existed (e.g. from a server script on `enter`)
+    if (this.pendingTeleport) {
+      const pending = this.pendingTeleport
+      this.pendingTeleport = null
+      this.teleport(pending)
+    }
+
     this.world.setHot(this, true)
     this.world.on('xrSession', this.onXRSession)
     this.world.emit('ready', true)
@@ -1156,6 +1163,11 @@ export class PlayerLocal extends Entity {
   teleport({ position, rotationY }) {
     position = position.isVector3 ? position : new THREE.Vector3().fromArray(position)
     const hasRotation = isNumber(rotationY)
+    if (!this.capsule) {
+      // init() has not built the physics capsule yet: replay once it has
+      this.pendingTeleport = { position: position.clone(), rotationY }
+      return
+    }
     // snap to position
     const pose = this.capsule.getGlobalPose()
     position.toPxTransform(pose)
