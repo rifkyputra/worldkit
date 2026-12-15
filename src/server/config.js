@@ -5,6 +5,8 @@
  * normalized config object. See docs/design/2026-12-15-hardened-hyperfy-fork.md.
  */
 
+import path from 'node:path'
+
 const WEAK_JWT_SECRETS = new Set(['', 'hyper', 'secret', 'changeme', 'password', 'jwt', 'dev'])
 
 // Extensions a builder is allowed to upload. DOM-executable types (html, svg, js, …) are excluded
@@ -112,6 +114,13 @@ export function loadConfig() {
     maxMessagesPerSec: int('MAX_MESSAGES_PER_SEC', 120),
     maxConnectionsPerIp: int('MAX_CONNECTIONS_PER_IP', 8),
   }
+}
+
+/**
+ * The world folder: an absolute WORLD is used as-is, a relative one is taken from the project root.
+ */
+export function resolveWorldDir(rootDir, world) {
+  return path.resolve(rootDir, world)
 }
 
 export { WEAK_JWT_SECRETS, UPLOAD_EXT_ALLOWLIST }

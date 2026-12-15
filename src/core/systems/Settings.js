@@ -1,6 +1,7 @@
 import { isBoolean } from 'lodash-es'
 import { System } from './System'
 import { Ranks } from '../extras/ranks'
+import { isSettingKey } from '../settingsSchema'
 
 export class Settings extends System {
   constructor(world) {
@@ -71,6 +72,7 @@ export class Settings extends System {
   }
 
   modify(key, value) {
+    if (!isSettingKey(key)) return console.error(`[settings] unknown key: ${key}`)
     if (this[key] === value) return
     const prev = this[key]
     this[key] = value
