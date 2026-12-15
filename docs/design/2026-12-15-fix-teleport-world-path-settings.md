@@ -16,19 +16,29 @@ Status: proposed (PERS-41, PR 1 of 5). Branch `fix/teleport-world-path-settings`
    `world.settings.set(data.key, data.value)` with no key check, and `Settings.modify` assigns `this[key]`. In
    Free Build every visitor is a builder, so a visitor can overwrite `set`, `changes`, `hasAdminCode` or any
    other property on the server's `Settings`, and the change is broadcast to every client.
+4. **Any builder can make everyone an admin.** `rank` is the base rank of every player
+   (`isAdmin()` uses `max(player rank, world rank)`). The Sidebar shows the Free Build toggle to admins only, but
+   the server checks just `isBuilder()`, so a Free Build visitor can send `rank: 2`.
 
 ## Change
 
-1. In `teleport()`, if `this.capsule` is missing, store `{position, rotationY}` as `this.pendingTeleport`, set
-   `base` position and rotation, and return. After `initCapsule()` in `init()`, replay and clear it.
+1. In `teleport()`, if `this.capsule` is missing, store `{position, rotationY}` as `this.pendingTeleport` and
+   return (the last call wins). After `initCapsule()` in `init()`, replay and clear it.
 2. Use `path.resolve(rootDir, config.world)` in `src/server/index.js` and `scripts/backup-world.mjs`. Relative
    values behave as before.
-3. Export `SETTINGS_KEYS` and `validateSetting(key, value)` from `src/core/systems/Settings.js`. Types:
-   `title`/`desc` string|null, `image`/`avatar` file object|null, `customAvatars`/`ao` boolean,
-   `voice` 'disabled'|'spatial'|'global', `rank` 0..2, `playerLimit` integer ≥ 0. `onSettingsModified` drops
-   and logs invalid writes. `Settings.modify` ignores unknown keys, which also covers a hostile server. The
-   keys match every `settings.set` in `Sidebar.js`. `MenuMain.js` also writes `model` and `public`, but it is
-   commented out of `CoreUI.js`, so those keys are dead.
+3. New `src/core/settingsSchema.js` exports `SETTINGS_KEYS`, `validateSetting(key, value)` and
+   `requiresAdmin(key)`. Validators check **types only**; limits on content (lengths, maximum players) are left
+   to the world. Types: `title`/`desc` string|null, `image`/`avatar` object with a string `url`|null,
+   `customAvatars`/`ao` boolean|null, `voice` 'disabled'|'spatial'|'global'|null, `rank` 0..2|null,
+   `playerLimit` integer ≥ 0|null. `onSettingsModified` drops and logs invalid writes. `Settings.modify` ignores
+   unknown keys, which also covers a hostile server. The keys match every `settings.set` in `Sidebar.js`.
+   `MenuMain.js` also writes `model` and `public`, but it is commented out of `CoreUI.js`, so those keys are dead.
+4. `onSettingsModified` requires `isAdmin()` for `rank`, matching the Sidebar. Every other key still needs only
+   a builder.
+5. The Sidebar's Player Limit field gets `min={0}`, so the admin's screen cannot show a value the server rejects.
+
+Review (2026-12-15, Rifky): keep rules to what protects the world from untrusted players; do not add limits that
+constrain world implementers. That removed the length and maximum checks and added item 4.
 
 ## Not changing
 
@@ -41,8 +51,11 @@ field the Sidebar writes. Rollback: revert the PR.
 
 ## Tests
 
-- `tests/settings.test.js`: valid and invalid values for every key; unknown and internal keys are rejected.
+- `tests/settings.test.js`: valid and invalid values for every key; unknown and internal keys are rejected;
+  only `rank` requires an admin.
 - `tests/config.test.js`: an absolute WORLD stays absolute, a relative one joins rootDir.
+- Browser: in Free Build a guest (builder, not admin) sending `rank: 2` is rejected; the admin can still
+  toggle Free Build.
 - Browser: a test app teleports on `enter`; there is no client error and the player lands at the target.
   This check runs in a throwaway local merge with `feat/scene-hyp` so `SCENE_HYP` can install the app.
 - `npm test`, `npm run lint`, `npm run build`.
