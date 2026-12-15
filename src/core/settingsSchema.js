@@ -17,6 +17,7 @@ const VALIDATORS = {
   rank: v => v === null || v === 0 || v === 1 || v === 2,
   playerLimit: v => v === null || (Number.isInteger(v) && v >= 0 && v <= 10000),
   ao: isNullableBoolean,
+  toneMapping: v => v === null || v === 'aces' || v === 'agx' || v === 'neutral' || v === 'none',
 }
 
 export const SETTINGS_KEYS = Object.freeze(Object.keys(VALIDATORS))
