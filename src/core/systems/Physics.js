@@ -43,7 +43,11 @@ export class Physics extends System {
     this.scene = null
   }
 
-  async init() {
+  async init(options = {}) {
+    // When PHYSICS=off, we still load PhysX and build the scene (so raycasts and the actor/handle
+    // machinery stay intact and nothing downstream crashes), but we skip the per-step simulate in
+    // postFixedUpdate. That removes the continuous idle-CPU cost of stepping an empty scene.
+    this.enabled = options?.config ? options.config.physics !== false : true
     const info = await loadPhysX()
     this.version = info.version
     this.allocator = info.allocator
@@ -420,6 +424,8 @@ export class Physics extends System {
   }
 
   postFixedUpdate(delta) {
+    // skip stepping entirely when physics is disabled (e.g. a relay-only server world)
+    if (this.enabled === false) return
     this.scene.simulate(delta)
     this.scene.fetchResults(true)
     this.processContactCallbacks()

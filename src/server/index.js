@@ -12,53 +12,21 @@ import statics from '@fastify/static'
 import multipart from '@fastify/multipart'
 
 import { createServerWorld } from '../core/createServerWorld'
+import { loadConfig } from './config'
+import { readJWT } from '../core/utils-server'
+import { Ranks } from '../core/extras/ranks'
 import { getDB } from './db'
 import { Storage } from './Storage'
 import { assets } from './assets'
 import { collections } from './collections'
 import { cleaner } from './cleaner'
 
-const rootDir = path.join(__dirname, '../')
-const worldDir = path.join(rootDir, process.env.WORLD)
-const port = process.env.PORT
+// validate + normalize all env once; fail-fast on insecure settings
+const config = loadConfig()
 
-// check envs
-if (!process.env.WORLD) {
-  throw new Error('[envs] WORLD not set')
-}
-if (!process.env.PORT) {
-  throw new Error('[envs] PORT not set')
-}
-if (!process.env.JWT_SECRET) {
-  throw new Error('[envs] JWT_SECRET not set')
-}
-if (!process.env.ADMIN_CODE) {
-  console.warn('[envs] ADMIN_CODE not set - all users will have admin permissions!')
-}
-if (!process.env.SAVE_INTERVAL) {
-  throw new Error('[envs] SAVE_INTERVAL not set')
-}
-if (!process.env.PUBLIC_MAX_UPLOAD_SIZE) {
-  throw new Error('[envs] PUBLIC_MAX_UPLOAD_SIZE not set')
-}
-if (!process.env.PUBLIC_WS_URL) {
-  throw new Error('[envs] PUBLIC_WS_URL not set')
-}
-if (!process.env.PUBLIC_WS_URL.startsWith('ws')) {
-  throw new Error('[envs] PUBLIC_WS_URL must start with ws:// or wss://')
-}
-if (!process.env.PUBLIC_API_URL) {
-  throw new Error('[envs] PUBLIC_API_URL must be set')
-}
-if (!process.env.ASSETS) {
-  throw new Error(`[envs] ASSETS must be set to 'local' or 's3'`)
-}
-if (!process.env.ASSETS_BASE_URL) {
-  throw new Error(`[envs] ASSETS_BASE_URL must be set`)
-}
-if (process.env.ASSETS === 's3' && !process.env.ASSETS_S3_URI) {
-  throw new Error(`[envs] ASSETS_S3_URI must be set when using ASSETS=s3`)
-}
+const rootDir = path.join(__dirname, '../')
+const worldDir = path.join(rootDir, config.world)
+const port = config.port
 
 const fastify = Fastify({ logger: { level: 'error' } })
 
@@ -82,6 +50,7 @@ const storage = new Storage(path.join(worldDir, '/storage.json'))
 
 // create world
 const world = createServerWorld()
+world.networkRate = 1 / config.networkHz
 await world.init({
   assetsDir: assets.dir,
   assetsUrl: assets.url,
@@ -89,6 +58,7 @@ await world.init({
   assets,
   storage,
   collections: collections.list,
+  config,
 })
 
 fastify.register(cors)
@@ -130,9 +100,24 @@ if (world.assetsDir) {
 }
 fastify.register(multipart, {
   limits: {
-    fileSize: 200 * 1024 * 1024, // 200MB
+    fileSize: config.maxUploadSizeBytes,
   },
 })
+
+// Resolve the requesting user's identity + rank from a JWT (Authorization: Bearer <token> or
+// ?token=<token>). Returns null when there is no valid token.
+async function resolveUser(req) {
+  let token = null
+  const auth = req.headers['authorization']
+  if (auth && auth.startsWith('Bearer ')) token = auth.slice(7)
+  if (!token && req.query && req.query.token) token = req.query.token
+  if (!token) return null
+  const payload = await readJWT(token)
+  if (!payload?.userId) return null
+  const user = await db('users').where('id', payload.userId).first()
+  if (!user) return null
+  return { userId: user.id, rank: user.rank ?? 0 }
+}
 fastify.register(ws)
 fastify.register(worldNetwork)
 
@@ -152,19 +137,41 @@ fastify.get('/env.js', async (req, reply) => {
 })
 
 fastify.post('/api/upload', async (req, reply) => {
+  // Must be an authenticated user. Upstream accepted uploads from anyone.
+  const user = await resolveUser(req)
+  if (!user) return reply.code(401).send({ error: 'unauthorized' })
+
   const mp = await req.file()
-  // collect into buffer
+  if (!mp) return reply.code(400).send({ error: 'no file' })
+
+  // Extension allowlist (no DOM-executable types that could be served as XSS).
+  const ext = (mp.filename.split('.').pop() || '').toLowerCase()
+  if (!config.uploadExtAllowlist.has(ext)) {
+    return reply.code(415).send({ error: `unsupported file type: .${ext}` })
+  }
+
+  // Permission: a builder may upload anything allowed; a non-builder may only upload a VRM, and
+  // only when the world allows custom avatars. Mirrors the client-side rule, enforced server-side.
+  const isBuilder = user.rank >= Ranks.BUILDER
+  const vrmAllowedForVisitor = ext === 'vrm' && world.settings.customAvatars
+  if (!isBuilder && !vrmAllowedForVisitor) {
+    return reply.code(403).send({ error: 'forbidden' })
+  }
+
+  // Collect into a buffer (fastify-multipart enforces the byte cap and sets truncated on overflow).
   const chunks = []
   for await (const chunk of mp.file) {
     chunks.push(chunk)
   }
+  if (mp.file.truncated) {
+    return reply.code(413).send({ error: `file too large (> ${config.maxUploadSizeMb}mb)` })
+  }
   const buffer = Buffer.concat(chunks)
-  // convert to file
   const file = new File([buffer], mp.filename, {
     type: mp.mimetype || 'application/octet-stream',
   })
-  // upload
   await assets.upload(file)
+  return reply.code(200).send({ ok: true })
 })
 
 fastify.get('/api/upload-check', async (req, reply) => {
@@ -195,16 +202,21 @@ fastify.get('/status', async (request, reply) => {
   try {
     const status = {
       uptime: Math.round(world.time),
-      protected: process.env.ADMIN_CODE !== undefined ? true : false,
-      connectedUsers: [],
+      protected: !config.openWorld,
+      connectedCount: world.network.sockets.size,
       commitHash: process.env.COMMIT_HASH,
     }
-    for (const socket of world.network.sockets.values()) {
-      status.connectedUsers.push({
-        id: socket.player.data.userId,
-        position: socket.player.position.value.toArray(),
-        name: socket.player.data.name,
-      })
+    // The per-player id/name/position list leaks presence data, so it is only exposed when the
+    // operator explicitly opts in with STATUS_PUBLIC=true.
+    if (process.env.STATUS_PUBLIC === 'true') {
+      status.connectedUsers = []
+      for (const socket of world.network.sockets.values()) {
+        status.connectedUsers.push({
+          id: socket.player.data.userId,
+          position: socket.player.position.value.toArray(),
+          name: socket.player.data.name,
+        })
+      }
     }
 
     return reply.code(200).send(status)
@@ -223,7 +235,7 @@ fastify.setErrorHandler((err, req, reply) => {
 })
 
 try {
-  await fastify.listen({ port, host: '0.0.0.0' })
+  await fastify.listen({ port, host: config.host })
 } catch (err) {
   console.error(err)
   console.error(`failed to launch on port ${port}`)
@@ -232,7 +244,7 @@ try {
 
 async function worldNetwork(fastify) {
   fastify.get('/ws', { websocket: true }, (ws, req) => {
-    world.network.onConnection(ws, req.query)
+    world.network.onConnection(ws, req.query, { ip: req.ip })
   })
 }
 

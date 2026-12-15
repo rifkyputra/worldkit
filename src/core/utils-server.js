@@ -22,9 +22,9 @@ export async function hashFile(file) {
 
 const jwtSecret = process.env.JWT_SECRET
 
-export function createJWT(data) {
+export function createJWT(data, options = {}) {
   return new Promise((resolve, reject) => {
-    jwt.sign(data, jwtSecret, (err, token) => {
+    jwt.sign(data, jwtSecret, options, (err, token) => {
       if (err) return reject(err)
       resolve(token)
     })

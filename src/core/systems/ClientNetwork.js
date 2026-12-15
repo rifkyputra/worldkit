@@ -60,9 +60,11 @@ export class ClientNetwork extends System {
     const form = new FormData()
     form.append('file', file)
     const url = `${this.apiUrl}/upload`
+    const authToken = storage.get('authToken')
     await fetch(url, {
       method: 'POST',
       body: form,
+      headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
     })
   }
 

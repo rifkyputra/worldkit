@@ -7,6 +7,7 @@ import { createJWT, readJWT } from '../utils-server'
 import { cloneDeep, isNumber } from 'lodash-es'
 import * as THREE from '../extras/three'
 import { Ranks } from '../extras/ranks'
+import { sanitizeEntityModify } from '../../server/authz'
 
 const SAVE_INTERVAL = parseInt(process.env.SAVE_INTERVAL || '60') // seconds
 const PING_RATE = 10 // seconds
@@ -33,10 +34,19 @@ export class ServerNetwork extends System {
     this.dirtyApps = new Set()
     this.isServer = true
     this.queue = []
+    // rate limiting / abuse control
+    this.connectionsByIp = new Map() // ip -> count
+    this.maxMessagesPerSec = 0
+    this.maxConnectionsPerIp = 0
   }
 
-  init({ db }) {
+  init({ db, config }) {
     this.db = db
+    if (config) {
+      this.maxMessagesPerSec = config.maxMessagesPerSec || 0
+      this.maxConnectionsPerIp = config.maxConnectionsPerIp || 0
+      this.jwtTtlSeconds = config.jwtTtlSeconds || 0
+    }
   }
 
   async start() {
@@ -105,6 +115,26 @@ export class ServerNetwork extends System {
   }
 
   enqueue(socket, method, data) {
+    // per-socket message rate limit (token-bucket per 1s window). ping/pong are exempt so
+    // keepalive never trips the limit.
+    if (this.maxMessagesPerSec > 0 && method !== 'onPing' && method !== 'onPong') {
+      const now = Date.now()
+      if (!socket.rateStart || now - socket.rateStart >= 1000) {
+        socket.rateStart = now
+        socket.rateCount = 0
+        socket.rateDrops = 0
+      }
+      socket.rateCount++
+      if (socket.rateCount > this.maxMessagesPerSec) {
+        socket.rateDrops = (socket.rateDrops || 0) + 1
+        // sustained flooding: disconnect rather than just drop.
+        if (socket.rateDrops > this.maxMessagesPerSec) {
+          socket.send('kick', 'rate_limit')
+          socket.disconnect()
+        }
+        return // drop this message
+      }
+    }
     this.queue.push([socket, method, data])
   }
 
@@ -206,8 +236,19 @@ export class ServerNetwork extends System {
       })
   }
 
-  async onConnection(ws, params) {
+  async onConnection(ws, params, meta = {}) {
     try {
+      const ip = meta.ip || null
+      // per-IP connection cap (cheap defence against a single client exhausting slots / the users table)
+      if (ip && this.maxConnectionsPerIp > 0) {
+        const current = this.connectionsByIp.get(ip) || 0
+        if (current >= this.maxConnectionsPerIp) {
+          const packet = writePacket('kick', 'too_many_connections')
+          ws.send(packet)
+          ws.close()
+          return
+        }
+      }
       // check player limit
       const playerLimit = this.world.settings.playerLimit
       if (isNumber(playerLimit) && playerLimit > 0 && this.sockets.size >= playerLimit) {
@@ -241,7 +282,10 @@ export class ServerNetwork extends System {
           createdAt: moment().toISOString(),
         }
         await this.db('users').insert(user)
-        authToken = await createJWT({ userId: user.id })
+        authToken = await createJWT(
+          { userId: user.id },
+          this.jwtTtlSeconds ? { expiresIn: this.jwtTtlSeconds } : {}
+        )
       }
 
       // disconnect if user already in this world
@@ -257,6 +301,8 @@ export class ServerNetwork extends System {
 
       // create socket
       const socket = new Socket({ id: user.id, ws, network: this })
+      socket.ip = ip
+      if (ip) this.connectionsByIp.set(ip, (this.connectionsByIp.get(ip) || 0) + 1)
 
       // spawn player
       socket.player = this.world.entities.add(
@@ -306,6 +352,14 @@ export class ServerNetwork extends System {
   }
 
   onChatAdded = async (socket, msg) => {
+    if (!msg || typeof msg.body !== 'string') return
+    // Never trust the client for authorship. Bind the message to the sending socket's player so a
+    // client cannot forge `fromId`/`from` to impersonate another player (or the system).
+    const player = socket.player
+    msg.fromId = player.data.id
+    msg.from = player.data.name
+    // Clamp body length defensively.
+    if (msg.body.length > 1000) msg.body = msg.body.slice(0, 1000)
     this.world.chat.add(msg, false)
     this.send('chatAdded', msg, socket.id)
   }
@@ -466,6 +520,16 @@ export class ServerNetwork extends System {
   onEntityModified = async (socket, data) => {
     const entity = this.world.entities.get(data.id)
     if (!entity) return console.error('onEntityModified: no entity found', data)
+    // Authorization: a player may only change allowed fields on their own player entity (never
+    // `rank`), and only a builder may change app entities. Everything else is dropped.
+    const safe = sanitizeEntityModify(socket, entity, data)
+    if (!safe) {
+      return console.error('onEntityModified: rejected unauthorized modify', {
+        by: socket.player.data.id,
+        target: data.id,
+      })
+    }
+    data = safe
     entity.modify(data)
     this.send('entityModified', data, socket.id)
     if (entity.isApp) {
@@ -543,10 +607,17 @@ export class ServerNetwork extends System {
   }
 
   onPlayerTeleport = (socket, data) => {
+    // Moving another player is a builder/moderation action; moving yourself is always allowed.
+    if (data.networkId !== socket.id && !socket.player.isBuilder()) {
+      return console.error('player attempted to teleport another player without builder permission')
+    }
     this.sendTo(data.networkId, 'playerTeleport', data)
   }
 
   onPlayerPush = (socket, data) => {
+    if (data.networkId !== socket.id && !socket.player.isBuilder()) {
+      return console.error('player attempted to push another player without builder permission')
+    }
     this.sendTo(data.networkId, 'playerPush', data)
   }
 
@@ -569,5 +640,10 @@ export class ServerNetwork extends System {
     this.world.livekit.clearModifiers(socket.id)
     socket.player.destroy(true)
     this.sockets.delete(socket.id)
+    if (socket.ip) {
+      const current = this.connectionsByIp.get(socket.ip) || 0
+      if (current <= 1) this.connectionsByIp.delete(socket.ip)
+      else this.connectionsByIp.set(socket.ip, current - 1)
+    }
   }
 }

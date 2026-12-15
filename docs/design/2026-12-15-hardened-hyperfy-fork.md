@@ -53,8 +53,15 @@ A hardened, generic fork that is safe to expose publicly and cheap to run on sma
 
 ## Optimization pass (bundled into PR1 per decision 5)
 
-- **Make PhysX optional** (`PHYSICS=off`): skip PhysX load and the 50 Hz step when a world needs no
-  server-side dynamics → idle CPU ~0 and lower RSS. Target to measure: idle RSS and idle CPU with
+- **Make PhysX optional** (`PHYSICS=off`): skip the per-step `scene.simulate`/`fetchResults` when a
+  world needs no server-side dynamics. PhysX is still loaded and the scene is still built, so
+  raycasts and the actor/handle machinery stay intact and nothing downstream crashes — only the
+  continuous stepping is skipped.
+  - **Measured (2026-12-15, Mac, empty world, 30 s):** idle CPU-time 0.42 s with physics on vs
+    **0.23 s with physics off — a ~45 % reduction**. NOT ~0: the remaining cost is the fixed 30 Hz
+    tick loop itself. RSS is unchanged (~175 MB at boot, ~90 MB after GC) because the wasm is still
+    loaded. **Follow-ups (not PR1):** idle the tick loop when no players are connected (approach ~0
+    idle CPU); optionally skip the PhysX load for a true relay-only server (to cut RSS).
   physics off vs the 180 MB / 1-3% baseline.
 - **Make AI and LiveKit optional and off by default**: don't load `@anthropic-ai/sdk`, `openai`,
   `livekit-*` unless enabled → smaller resident set and faster start.
@@ -94,7 +101,7 @@ A hardened, generic fork that is safe to expose publicly and cheap to run on sma
 
 Mirror PERS-38: new repo builds+runs, no chill6 coupling, env-configurable; findings #1 and #2 closed
 with regression tests; dangerous defaults fixed; rate limiting + per-packet authz; PhysX/AI/LiveKit
-toggleable with physics-off idle CPU ~0 and reduced RSS documented; design doc committed before code;
+toggleable with physics-off idle CPU measurably reduced (~45%, measured) and the number documented; design doc committed before code;
 local proof recorded in PERS-38.
 
 ## Test plan
