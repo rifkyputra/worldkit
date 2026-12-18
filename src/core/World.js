@@ -228,7 +228,8 @@ export class World extends EventEmitter {
     if (url.startsWith('//')) {
       return `https:${url}`
     }
-    if (url.startsWith('/')) {
+    // Root and page-relative paths (./x) load from this server, wherever the page is mounted.
+    if (url.startsWith('/') || url.startsWith('./')) {
       return url
     }
     return `https://${url}`

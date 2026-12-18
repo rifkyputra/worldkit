@@ -55,7 +55,7 @@ const defaults = {
   emissive: '1',                      // particle start emissive intensity (bloom)
 
   // rendering
-  image: '/particle.png',
+  image: './particle.png',
   spritesheet: null,                  // [rows, cols, frameRate, loops]
   blending: 'normal',                 // additive or normal (normal requires sorting)
   lit: false,                         // lit or unlit material
