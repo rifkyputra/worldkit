@@ -7,7 +7,7 @@ const MAX_UPLOAD_SIZE_LABEL = '1LOLS'
 
 const FOV = 70
 const PLANE_ASPECT_RATIO = 16 / 9
-const HDR_URL = '/day2.hdr'
+const HDR_URL = './day2.hdr'
 
 const DEG2RAD = THREE.MathUtils.DEG2RAD
 const RAD2DEG = THREE.MathUtils.RAD2DEG

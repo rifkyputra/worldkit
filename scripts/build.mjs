@@ -63,14 +63,14 @@ const clientHtmlDest = path.join(rootDir, 'build/public/index.html')
             const outputFiles = Object.keys(metafile.outputs)
             const jsPath = outputFiles
               .find(file => file.includes('/index-') && file.endsWith('.js'))
-              .split('build/public')[1]
+              .split('build/public/')[1]
             const particlesPath = outputFiles
               .find(file => file.includes('/particles-') && file.endsWith('.js'))
-              .split('build/public')[1]
+              .split('build/public/')[1]
             // inject into html and copy over
             let htmlContent = await fs.readFile(clientHtmlSrc, 'utf-8')
-            htmlContent = htmlContent.replace('{jsPath}', jsPath)
-            htmlContent = htmlContent.replace('{particlesPath}', particlesPath)
+            htmlContent = htmlContent.replace('{jsPath}', `./${jsPath}`)
+            htmlContent = htmlContent.replace('{particlesPath}', `./${particlesPath}`)
             htmlContent = htmlContent.replaceAll('{buildId}', Date.now())
             await fs.writeFile(clientHtmlDest, htmlContent)
           })
