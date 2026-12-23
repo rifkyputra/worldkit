@@ -2,13 +2,15 @@ import { getRef } from '../nodes/Node'
 import { uuid } from '../utils'
 import * as THREE from './three'
 import { normalizeExit } from './anchorExit'
-import { HEALTH_MAX, nextHealth } from './playerHealth'
+import { HEALTH_MAX, isHealthAmount, nextHealth } from './playerHealth'
 import { warn } from './warn'
 import { isMultiplier } from './effectMovement'
 import { clearEffect, createEffectSlot } from './playerEffect'
 
 const SERVER_ONLY_HEALTH =
   'player.damage(), player.heal() and player.respawn() only work on the server; health is server-owned'
+const INVALID_HEALTH_AMOUNT = 'player.damage() and player.heal() need a finite number; the call was ignored'
+
 export function createPlayerProxy(entity, player) {
   const world = player.world
   const position = new THREE.Vector3()
@@ -98,9 +100,11 @@ export function createPlayerProxy(entity, player) {
       }
     },
     damage(amount) {
+      if (!isHealthAmount(amount)) return warn(INVALID_HEALTH_AMOUNT)
       setHealth(nextHealth(player.data.health, -amount))
     },
     heal(amount = HEALTH_MAX) {
+      if (!isHealthAmount(amount)) return warn(INVALID_HEALTH_AMOUNT)
       setHealth(nextHealth(player.data.health, amount))
     },
     respawn() {
