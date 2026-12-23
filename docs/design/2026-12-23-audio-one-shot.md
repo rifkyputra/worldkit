@@ -37,8 +37,10 @@ Server-triggered sounds broadcast to clients, playlists, audio sprites, reverb a
    own buffer source and gain (plus a panner when spatial) on `ClientAudio`, wired to the group gain, and
    disconnects them when the sound ends. `group` is `'sfx'` (default) or `'music'`, like the node. `position` is a
    `Vector3` or `[x, y, z]`; a sound with a position is spatial unless `spatial: false`, and `spatial: true`
-   without a position throws. The panner uses the audio node defaults. At most 32 one-shots play or load at once;
-   further calls are dropped with a one-time warning. A call made before the first user gesture is dropped rather
+   without a position throws. The panner uses the audio node defaults. At most 32 one-shots play or load at once.
+   When the cap is full, the oldest one-shot is stopped so the newest call always plays: a stolen sound that is
+   playing stops at once, fires no callback and disconnects its nodes; a stolen sound that is still loading never
+   starts. A call made before the first user gesture is dropped rather
    than queued, so a burst of stale sounds does not play on the first click. If the app is destroyed while the
    buffer loads, the sound does not start. On the server it does nothing and warns once.
 2. `world.preloadSound(src)` loads the buffer into the loader cache and returns a promise that resolves when it is
@@ -58,8 +60,8 @@ and fade position, a concurrency limiter, and a play tracker that decides which 
 
 ## Alternatives considered
 
-- Steal the oldest one-shot when the cap is full. It keeps the newest sound but cuts a sound off mid-play and adds
-  bookkeeping. Dropping the new call is simpler and a cap of 32 is rarely hit by real game loops.
+- Drop the new call when the cap is full. It is a little simpler, but the sound the player just caused would be
+  silent while an older one plays on. Rifky chose stealing the oldest on 2026-12-23 (PR #8 review).
 - Pool `audio` nodes in the script. Every script would reinvent it, and nodes cost more than a bare source.
 - Queue one-shots until unlock, like `audio.ready()`. That plays a burst of stale sounds on the first click.
 
@@ -78,7 +80,7 @@ earlier than before, which costs bandwidth for nodes that never play. Rollback: 
 ## Acceptance criteria
 
 - Ten `world.playSound()` calls in one frame are all heard, overlapping.
-- More than 32 at once never exceed 32 live sources.
+- More than 32 at once never exceed 32 live sources, and the newest call always plays.
 - `world.preloadSound()` then `world.playSound()` starts without a load delay; an `audio` node's first `play()`
   starts quickly.
 - `onEnd` fires once at the natural end, and never after `stop()`, `pause()` or a replaced play.
@@ -87,7 +89,7 @@ earlier than before, which costs bandwidth for nodes that never play. Rollback: 
 
 ## Test plan
 
-Node (`tests/sound.test.js`): the limiter cap and release, the play tracker rule, option and fade validation, and
+Node (`tests/sound.test.js`): the limiter cap, oldest-first stealing and release, the play tracker rule, option and fade validation, and
 the fade position. Then `npm test`, `npm run build`, `npm run lint`. Browser by hand: a test app firing a burst of
 one-shots, a music node with `onEnd` and fades. The browser e2e (`tests/e2e/smoke.mjs`) needs `agent-browser`,
 which is not installed on the build machine.

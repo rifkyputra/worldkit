@@ -65,7 +65,7 @@ Options:
 - `spatial`: set `false` to play a sound with a position as plain stereo. `true` needs a `position`.
 - `playbackRate`: a number `> 0`. Defaults to `1`. Use small random changes so repeated sounds feel less mechanical.
 
-At most 32 of these sounds play at once on one client; extra calls are skipped with a warning. Sounds called before the user has clicked, tapped or pressed a key in the world are skipped instead of played late. On the server the call does nothing and warns once.
+At most 32 of these sounds play at once on one client. When a new call would go over that, the oldest one stops so the newest always plays. Sounds called before the user has clicked, tapped or pressed a key in the world are skipped instead of played late. On the server the call does nothing and warns once.
 
 ```js
 // called on the client for every coin picked up; each call plays its own copy
