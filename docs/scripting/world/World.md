@@ -53,6 +53,35 @@ Returns a player. If no `playerId` is provided it returns the local player.
 
 Returns an array of all players.
 
+### `.playSound(src: String, options: ?Object)`
+
+Plays a short sound once, client only. Every call gets its own playback, so many sounds can overlap without cutting each other off, which suits coins, footsteps and hits. Nothing needs cleaning up afterwards.
+
+Options:
+
+- `position`: a `Vector3` or `[x, y, z]` in world space. A sound with a position is spatial: it is louder near the position and pans with the listener.
+- `volume`: a number `>= 0`. Defaults to `1`.
+- `group`: `'sfx'` or `'music'`, for the user's volume settings. Defaults to `'sfx'`.
+- `spatial`: set `false` to play a sound with a position as plain stereo. `true` needs a `position`.
+- `playbackRate`: a number `> 0`. Defaults to `1`. Use small random changes so repeated sounds feel less mechanical.
+
+At most 32 of these sounds play at once on one client; extra calls are skipped with a warning. Sounds called before the user has clicked, tapped or pressed a key in the world are skipped instead of played late. On the server the call does nothing and warns once.
+
+```js
+// called on the client for every coin picked up; each call plays its own copy
+function onCoin(position) {
+  world.playSound(props.coin?.url, { position, playbackRate: 0.9 + Math.random() * 0.2 })
+}
+```
+
+### `.preloadSound(src: String)`: Promise
+
+Loads a sound into the cache without playing it, so a later `world.playSound()` or audio node `play()` with the same `src` starts at once. Returns a promise that resolves when the sound is ready, and rejects if it fails to load. On the server it resolves at once.
+
+```js
+await world.preloadSound(props.coin?.url)
+```
+
 ### `.getQueryParam(key)`
 
 Gets a query parameter value from the browsers url
