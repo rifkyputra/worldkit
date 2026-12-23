@@ -30,6 +30,25 @@ Adds a node into world-space, maintaining its current world transform.
 
 Subscribes to both engine events (eg when players `enter` or `leave` the world) and custom events emitted by other apps (via `app.emit()`)
 
+Engine events, each called with one object:
+
+- `enter`, `leave`: `{ playerId }` when a player joins or leaves the world.
+- `chat`: the chat message.
+- `health`: `{ playerId, health }` when a player's health changes.
+- `death`: `{ playerId }` when a player's health reaches 0. Server only. Nothing happens to the player by itself; call
+  [`player.respawn()`](/docs/scripting/world/Player.md) when your game is ready.
+
+Apps can't emit engine events themselves.
+
+```js
+if (world.isServer) {
+  world.on('death', ({ playerId }) => {
+    const player = world.getPlayer(playerId)
+    setTimeout(() => player.respawn(), 3000)
+  })
+}
+```
+
 ### `.off(event, callback)`
 
 Unsubscribes from world events.
