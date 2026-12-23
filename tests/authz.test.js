@@ -67,3 +67,53 @@ test('unknown entity kind is refused', () => {
   const out = sanitizeEntityModify(socket, { isPlayer: false, isApp: false, data: { id: 'x' } }, { id: 'x' })
   assert.equal(out, null)
 })
+
+test('a client cannot set its own health (health is server-owned)', () => {
+  const socket = makeSocket({ id: 'u1' })
+  const out = sanitizeEntityModify(socket, playerEntity('u1'), { id: 'u1', health: 100, p: [1, 2, 3] })
+  assert.ok(out)
+  assert.equal('health' in out, false)
+  assert.deepEqual(out.p, [1, 2, 3])
+})
+
+function playerWithEffect(id, effect, { server = false } = {}) {
+  const entity = playerEntity(id)
+  entity.data.effect = effect
+  if (server) entity.serverEffect = effect
+  return entity
+}
+
+test('a client cannot clear or replace an active server effect', () => {
+  const socket = makeSocket({ id: 'u1' })
+  const freeze = { freeze: true }
+  for (const ef of [null, { emote: 'wave.glb' }]) {
+    const out = sanitizeEntityModify(socket, playerWithEffect('u1', freeze, { server: true }), { id: 'u1', ef })
+    assert.ok(out)
+    assert.equal('ef' in out, false, `ef ${JSON.stringify(ef)} must be dropped`)
+  }
+})
+
+test('a client may cancel a cancellable server effect, but not replace it', () => {
+  const socket = makeSocket({ id: 'u1' })
+  const sit = { anchorId: 'a1', cancellable: true }
+  const cleared = sanitizeEntityModify(socket, playerWithEffect('u1', sit, { server: true }), { id: 'u1', ef: null })
+  assert.equal(cleared.ef, null)
+  const replaced = sanitizeEntityModify(socket, playerWithEffect('u1', sit, { server: true }), {
+    id: 'u1',
+    ef: { snare: 0 },
+  })
+  assert.equal('ef' in replaced, false)
+})
+
+test('client-applied effects still go through, and an ended server effect no longer blocks', () => {
+  const socket = makeSocket({ id: 'u1' })
+  const seat = { anchorId: 'a1', emote: 'sit.glb' }
+  const set = sanitizeEntityModify(socket, playerWithEffect('u1', null), { id: 'u1', ef: seat })
+  assert.deepEqual(set.ef, seat)
+  const clear = sanitizeEntityModify(socket, playerWithEffect('u1', seat), { id: 'u1', ef: null })
+  assert.equal(clear.ef, null)
+  // server effect already replaced or ended: serverEffect is stale, the current effect is the client's
+  const stale = playerWithEffect('u1', seat)
+  stale.serverEffect = { freeze: true }
+  assert.equal(sanitizeEntityModify(socket, stale, { id: 'u1', ef: null }).ef, null)
+})

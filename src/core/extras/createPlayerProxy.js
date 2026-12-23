@@ -1,9 +1,12 @@
 import { getRef } from '../nodes/Node'
-import { clamp, uuid } from '../utils'
+import { uuid } from '../utils'
 import * as THREE from './three'
 import { normalizeExit } from './anchorExit'
+import { HEALTH_MAX, nextHealth } from './playerHealth'
+import { warn } from './warn'
 
-const HEALTH_MAX = 100
+const SERVER_ONLY_HEALTH =
+  'player.damage(), player.heal() and player.respawn() only work on the server; health is server-owned'
 
 export function createPlayerProxy(entity, player) {
   const world = player.world
@@ -12,6 +15,13 @@ export function createPlayerProxy(entity, player) {
   const quaternion = new THREE.Quaternion()
   let activeEffectConfig = null
   let voiceMod
+  // health is server-owned: clients may not change it (see docs/design/2026-12-23-player-gameplay-calls.md)
+  function setHealth(health) {
+    if (!world.network.isServer) return warn(SERVER_ONLY_HEALTH)
+    if (player.data.health === health) return
+    world.network.send('entityModified', { id: player.data.id, health })
+    player.modify({ health })
+  }
   return {
     get networkId() {
       return player.data.owner
@@ -87,26 +97,24 @@ export function createPlayerProxy(entity, player) {
       }
     },
     damage(amount) {
-      const health = clamp(player.data.health - amount, 0, HEALTH_MAX)
-      if (player.data.health === health) return
-      if (world.network.isServer) {
-        world.network.send('entityModified', { id: player.data.id, health })
-      }
-      player.modify({ health })
+      setHealth(nextHealth(player.data.health, -amount))
     },
     heal(amount = HEALTH_MAX) {
-      const health = clamp(player.data.health + amount, 0, HEALTH_MAX)
-      if (player.data.health === health) return
-      if (world.network.isServer) {
-        world.network.send('entityModified', { id: player.data.id, health })
-      }
-      player.modify({ health })
+      setHealth(nextHealth(player.data.health, amount))
+    },
+    respawn() {
+      if (!world.network.isServer) return warn(SERVER_ONLY_HEALTH)
+      setHealth(HEALTH_MAX)
+      const spawn = world.network.spawn
+      const rotationY = new THREE.Euler().setFromQuaternion(quaternion.fromArray(spawn.quaternion), 'YXZ').y
+      world.network.sendTo(player.data.owner, 'playerTeleport', { position: spawn.position.slice(), rotationY })
     },
     hasEffect() {
       return !!player.data.effect
     },
     applyEffect(opts) {
       if (!opts) return
+      const isServer = world.network.isServer
       const effect = {}
       // effect.id = uuid()
       if (opts.anchor) effect.anchorId = opts.anchor.anchorId
@@ -114,7 +122,8 @@ export function createPlayerProxy(entity, player) {
       if (opts.snare) effect.snare = opts.snare
       if (opts.freeze) effect.freeze = opts.freeze
       if (opts.turn) effect.turn = opts.turn
-      if (opts.duration) effect.duration = opts.duration
+      // the server counts its own effects' duration, so a client can't end them early
+      if (opts.duration && !isServer) effect.duration = opts.duration
       const exit = normalizeExit(opts.exit)
       if (exit) effect.exit = exit
       if (opts.cancellable) {
@@ -124,15 +133,23 @@ export function createPlayerProxy(entity, player) {
       const config = {
         effect,
         onEnd: () => {
+          clearTimeout(config.timer)
           if (activeEffectConfig !== config) return
           activeEffectConfig = null
           player.setEffect(null)
+          if (isServer && player.serverEffect === effect) {
+            player.serverEffect = null
+            world.network.send('entityModified', { id: player.data.id, ef: null })
+          }
           opts.onEnd?.()
         },
       }
       activeEffectConfig = config
       player.setEffect(config.effect, config.onEnd)
-      if (world.network.isServer) {
+      if (isServer) {
+        // mark it server-owned so the client can't clear or replace it (src/server/authz.js)
+        player.serverEffect = effect
+        if (opts.duration) config.timer = setTimeout(config.onEnd, opts.duration * 1000)
         world.network.send('entityModified', { id: player.data.id, ef: config.effect })
       }
       return {

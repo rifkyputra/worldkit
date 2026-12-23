@@ -20,6 +20,7 @@ const internalEvents = [
   'chat',
   'command',
   'health',
+  'death',
 ]
 
 /**

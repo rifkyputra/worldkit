@@ -530,6 +530,10 @@ export class ServerNetwork extends System {
         target: data.id,
       })
     }
+    if (entity.isPlayer && 'ef' in data && !('ef' in safe)) {
+      // a server-owned effect is active: send it back so the client view matches the server
+      socket.send('entityModified', { id: entity.data.id, ef: entity.data.effect })
+    }
     data = safe
     entity.modify(data)
     this.send('entityModified', data, socket.id)

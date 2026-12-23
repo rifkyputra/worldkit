@@ -6,6 +6,7 @@ import { LerpVector3 } from '../extras/LerpVector3'
 import { hasRank, Ranks } from '../extras/ranks'
 import { BufferedLerpVector3 } from '../extras/BufferedLerpVector3'
 import { BufferedLerpQuaternion } from '../extras/BufferedLerpQuaternion'
+import { isDeath } from '../extras/playerHealth'
 
 let capsuleGeometry
 {
@@ -217,9 +218,14 @@ export class PlayerRemote extends Entity {
       this.world.emit('name', { playerId: this.data.id, name: this.data.name })
     }
     if (data.hasOwnProperty('health')) {
+      const prevHealth = this.data.health
       this.data.health = data.health
       this.nametag.health = data.health
       this.world.events.emit('health', { playerId: this.data.id, health: data.health })
+      // health is server-owned, so the server decides when a player dies
+      if (this.world.network.isServer && isDeath(prevHealth, data.health)) {
+        this.world.events.emit('death', { playerId: this.data.id })
+      }
     }
     if (data.hasOwnProperty('avatar')) {
       this.data.avatar = data.avatar
