@@ -59,9 +59,18 @@ the server sends its own effect back to that client so the client view matches a
 To make this work the server must end its own effects:
 
 - `duration` is counted on the server with a timer for server effects. The `ef` sent to clients carries no
-  `duration`, so the owning client no longer ends the effect early by itself.
+  `duration`, so the owning client no longer ends the effect early by itself. A non-finite duration means no
+  timer, and a duration above 2^31-1 ms (about 24.8 days) is clamped to it, because Node fires longer
+  `setTimeout` delays after 1 ms.
 - When a server effect ends for any reason (timer, `cancel()`, `cancelEffect()`, a cancellable client report,
   app teardown), the server broadcasts `ef: null`. This also fixes the bug above.
+- When the player leaves, `PlayerRemote.destroy()` ends the effect (which stops its timer and runs its `onEnd`)
+  and sends nothing. A player's id is their user id, so a player who rejoins gets the same id back. No effect
+  code sends `ef: null` for a destroyed player, so a leftover timer or a stale proxy's `$cleanup` can't clear the
+  rejoined player's new effect.
+
+The lifecycle (server mark, timer, replace, cancel, end and send) lives in `createEffectSlot` in
+`src/core/extras/playerEffect.js`, one slot per app per player, so Node tests can cover it.
 
 Client-applied effects (seats, emotes) work as before: while no server effect is active, the client may set and
 clear `ef` freely. A server effect replaces a client effect, as it does today.
@@ -84,8 +93,8 @@ Decision (Rifky, 2026-12-23): `respawn()` clears any active effect; `death` stay
 
 ```js
 world.on('death', ({ playerId }) => {
-  const player = world.getPlayer(playerId)
-  setTimeout(() => player.respawn(), 3000)
+  // look the player up when the delay ends: they may have left
+  setTimeout(() => world.getPlayer(playerId)?.respawn(), 3000)
 })
 ```
 
@@ -113,7 +122,7 @@ player.applyEffect({ speed: 2, jump: 1.5, duration: 10 }) // on the server
 ## Affected parts
 
 `src/server/authz.js`, `src/core/extras/createPlayerProxy.js`, `src/core/entities/PlayerLocal.js` (movement,
-jump, and a teleport dropping a stale anchor exit), `src/core/entities/PlayerRemote.js` (death), `src/core/systems/ServerNetwork.js` (resync on a rejected
+jump, and a teleport dropping a stale anchor exit), `src/core/entities/PlayerRemote.js` (death, ending the effect on leave), `src/core/systems/ServerNetwork.js` (resync on a rejected
 `ef`), `src/core/systems/Apps.js` (one entry in the internal events list), new `src/core/extras/effectMovement.js`,
 `src/core/extras/playerHealth.js` and `src/core/extras/playerEffect.js`, `docs/scripting/world/Player.md`, `docs/scripting/world/World.md`.
 
@@ -122,6 +131,15 @@ jump, and a teleport dropping a stale anchor exit), `src/core/entities/PlayerRem
 - Apps that called `damage()` or `heal()` on a client stop working. They were already out of sync with the server
   and other players. The warning tells the author what to do.
 - A server effect with `duration` now ends on the server's clock. The client sees the end one round trip later.
+- `death` is now an internal event name, so `app.send('death')`, `app.sendTo(playerId, 'death')` and
+  `app.emit('death')` are refused. An app that used `death` as its own event name must rename it.
+- A player has one effect slot. A non-cancellable server effect, such as a speed boost
+  `applyEffect({ speed: 1.8, duration: 10 })`, occupies it, so seats and emotes the client applies are refused and
+  reverted while it is active. This is intended: the server effect wins. Use `cancellable: true` if moving should
+  end it.
+- `damage()` and `heal()` ignore an amount that is not a finite number (with a warning), so health never becomes
+  `NaN`. `heal()` with no amount still heals to full.
+- `jump: 0` blocks jumping the way `snare` and `freeze` do, so a grounded player never enters the jump state.
 - Rollback: revert the branch. No data or schema changes.
 
 ## Acceptance criteria
@@ -136,8 +154,9 @@ jump, and a teleport dropping a stale anchor exit), `src/core/entities/PlayerRem
 ## Test plan
 
 `node:test`: authz (client `health` dropped, server effect protected, cancellable `null` allowed, client effects
-unaffected), the health clamp and the death transition, the effect cleared on respawn (server and client effects),
-and the multiplier math. Then `npm test`,
+unaffected), the health clamp, finite amounts and the death transition, the effect lifecycle (apply, cancel, timer
+end, replace in the same and another app, leave then rejoin, a pending timer on a destroyed player, non-finite and
+huge durations), the effect cleared on respawn (server and client effects), the multiplier math and `jump: 0`. Then `npm test`,
 `npm run build`, `npm run lint`. Browser e2e is not run here (`agent-browser` is not installed on the test host).
 
 ## Implementation steps
@@ -148,3 +167,11 @@ and the multiplier math. Then `npm test`,
    broadcast on end, `speed`/`jump` options.
 4. `ServerNetwork` resync, `PlayerRemote` `death` event, `Apps.js` internal event, `PlayerLocal` multipliers.
 5. Scripting docs.
+
+## Changes after review (2026-12-23)
+
+The PR review found that a server-effect timer, or a stale proxy's `$cleanup`, that ran after the player left
+sent `ef: null` for an id a rejoined player now uses. Fixed as described above: no send for a destroyed player,
+and leave ends the effect. The review also led to: the lifecycle moving into `createEffectSlot` with tests,
+finite health amounts, the duration clamp, `jump: 0` blocking jumps, the `death` example looking the player up
+inside the delay, and the two new Risks entries (`death` reserved, one effect slot).

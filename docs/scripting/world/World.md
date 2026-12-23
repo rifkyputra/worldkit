@@ -43,8 +43,8 @@ Apps can't emit engine events themselves.
 ```js
 if (world.isServer) {
   world.on('death', ({ playerId }) => {
-    const player = world.getPlayer(playerId)
-    setTimeout(() => player.respawn(), 3000)
+    // look the player up when the delay ends: they may have left
+    setTimeout(() => world.getPlayer(playerId)?.respawn(), 3000)
   })
 }
 ```

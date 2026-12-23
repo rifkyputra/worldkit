@@ -75,14 +75,16 @@ See [Avatar](/docs/scripting/nodes/types/Avatar.md) for full details.
 
 ### `.damage(amount)`
 
-Removes health from the player. Health cannot go below zero. When health reaches zero the world emits a `death` event
+Removes health from the player. Health cannot go below zero. `amount` must be a finite number; other values are
+ignored with a warning. When health reaches zero the world emits a `death` event
 (see [World.on](/docs/scripting/world/World.md)).
 
 Server only. On a client it does nothing and logs a warning.
 
 ### `.heal(amount)`
 
-Adds health to the player. Health cannot go above 100. If `amount` is omitted the player is healed to full.
+Adds health to the player. Health cannot go above 100. If `amount` is omitted the player is healed to full. Any
+other value that is not a finite number is ignored with a warning.
 
 Server only. On a client it does nothing and logs a warning.
 
@@ -121,9 +123,10 @@ All options are optional.
 half as fast. It applies after `snare`. Must be a number of 0 or more, other values are ignored.
 
 **jump**: a multiplier for jump height while the effect is active, default `1`. Must be a number of 0 or more, other
-values are ignored. Snared or frozen players still can't jump.
+values are ignored. `0` stops the player from jumping, and snared or frozen players still can't jump.
 
-**duration**: how long this effect should last in seconds.
+**duration**: how long this effect should last in seconds. On the server, a value that is not a finite number means
+the effect lasts until it is cancelled, and values above about 24.8 days are capped there.
 
 **cancellable**: whether any movement keys will cancel the effect. if enabled, freeze is ignored.
 
@@ -142,6 +145,11 @@ client (for example sitting on a seat) work as before.
 // on the server: a 10 second speed boost with higher jumps
 player.applyEffect({ speed: 1.8, jump: 1.5, duration: 10 })
 ```
+
+A player has one effect slot. While a server effect that isn't `cancellable` is active (like the boost above), the
+player can't sit on seats or play emotes; those client effects are refused and reverted until it ends. Add
+`cancellable: true` if moving should end the server effect instead. When a player leaves, their effect ends and its
+`onEnd` runs.
 
 ### `.screenshare(screenId)`
 
