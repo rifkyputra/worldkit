@@ -20,3 +20,8 @@ export function effectMoveSpeed(running, mass, effect) {
 export function effectJumpHeight(baseHeight, effect) {
   return baseHeight * effectMultiplier(effect?.jump)
 }
+
+// snared, frozen or `jump: 0` players can't jump
+export function effectCanJump(effect) {
+  return !effect?.snare && !effect?.freeze && effectMultiplier(effect?.jump) > 0
+}

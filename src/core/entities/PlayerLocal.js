@@ -12,7 +12,7 @@ import { ControlPriorities } from '../extras/ControlPriorities'
 import { isBoolean, isNumber } from 'lodash-es'
 import { hasRank, Ranks } from '../extras/ranks'
 import { anchorExitPose } from '../extras/anchorExit'
-import { effectJumpHeight, effectMoveSpeed } from '../extras/effectMovement'
+import { effectCanJump, effectJumpHeight, effectMoveSpeed } from '../extras/effectMovement'
 
 const UP = new THREE.Vector3(0, 1, 0)
 const DOWN = new THREE.Vector3(0, -1, 0)
@@ -712,8 +712,7 @@ export class PlayerLocal extends Entity {
       }
 
       // ground/air jump
-      const shouldJump =
-        this.grounded && !this.jumping && this.jumpDown && !this.data.effect?.snare && !this.data.effect?.freeze
+      const shouldJump = this.grounded && !this.jumping && this.jumpDown && effectCanJump(this.data.effect)
       const shouldAirJump =
         false && !this.grounded && !this.airJumped && this.jumpPressed && !this.world.builder?.enabled // temp: disabled
       if (shouldJump || shouldAirJump) {
