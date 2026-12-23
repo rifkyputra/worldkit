@@ -8,8 +8,10 @@
  * See docs/design/2026-12-15-hardened-hyperfy-fork.md (finding #1).
  */
 
-// Fields a player may change on THEIR OWN player entity. Note `rank` is intentionally absent:
-// rank changes go only through the admin-gated `modifyRank` / `/admin` paths.
+// Fields a player may change on THEIR OWN player entity. Note `rank` and `health` are intentionally
+// absent: rank changes go only through the admin-gated `modifyRank` / `/admin` paths, and health is
+// changed only by server scripts (`player.damage()` / `player.heal()` / `player.respawn()`).
+// `ef` (effect) is further limited by `allowEffectChange` below.
 const PLAYER_SELF_FIELDS = new Set([
   'id', // identity, not a mutation
   't', // teleport flag
@@ -23,7 +25,6 @@ const PLAYER_SELF_FIELDS = new Set([
   'name',
   'avatar',
   'sessionAvatar',
-  'health',
 ])
 
 // Fields a builder may change on an app entity.
@@ -50,7 +51,9 @@ export function sanitizeEntityModify(socket, entity, data) {
   if (entity.isPlayer) {
     // Only your own player entity, and never fields outside the self-allowlist (so not `rank`).
     if (entity.data.id !== player.data.id) return null
-    return pick(data, PLAYER_SELF_FIELDS)
+    const out = pick(data, PLAYER_SELF_FIELDS)
+    if ('ef' in out && !allowEffectChange(entity, out.ef)) delete out.ef
+    return out
   }
 
   if (entity.isApp) {
@@ -60,6 +63,18 @@ export function sanitizeEntityModify(socket, entity, data) {
 
   // Unknown entity kind: refuse.
   return null
+}
+
+/**
+ * An effect applied by a server script (`player.serverEffect`, set in createPlayerProxy) is owned by
+ * the server while it is active: the client may not replace or clear it, except clearing (`null`) a
+ * `cancellable` one, which is how a player cancels it by moving. Client-applied effects are free.
+ * See docs/design/2026-12-23-player-gameplay-calls.md.
+ */
+export function allowEffectChange(entity, ef) {
+  const serverEffect = entity.serverEffect
+  if (!serverEffect || entity.data.effect !== serverEffect) return true
+  return ef === null && !!serverEffect.cancellable
 }
 
 function pick(obj, allowed) {
