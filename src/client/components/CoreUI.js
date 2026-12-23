@@ -1067,13 +1067,16 @@ function ToastMsg({ text }) {
 
 function TouchBtns({ world }) {
   const [action, setAction] = useState(world.actions.current.node)
+  const [extra, setExtra] = useState(world.controls.touchButtons)
   useEffect(() => {
     function onChange(isAction) {
       setAction(isAction)
     }
     world.actions.on('change', onChange)
+    world.on('touch-buttons', setExtra)
     return () => {
       world.actions.off('change', onChange)
+      world.off('touch-buttons', setExtra)
     }
   }, [])
   return (
@@ -1106,9 +1109,37 @@ function TouchBtns({ world }) {
             bottom: 6rem;
             right: 4rem;
           }
+          &.extra {
+            width: 3rem;
+            height: 3rem;
+            bottom: 1.5rem;
+            color: white;
+            font-size: 0.75rem;
+            line-height: 1;
+            text-align: center;
+            overflow: hidden;
+            user-select: none;
+          }
         }
       `}
     >
+      {extra.map((btn, i) => (
+        <div
+          key={btn.id}
+          className='touchbtns-btn extra'
+          style={{ right: `${6 + i * 3.5}rem` }}
+          onPointerDown={e => {
+            e.currentTarget.setPointerCapture(e.pointerId)
+            world.controls.setActionTouch(btn.id, true)
+          }}
+          onPointerLeave={e => {
+            world.controls.setActionTouch(btn.id, false)
+            e.currentTarget.releasePointerCapture(e.pointerId)
+          }}
+        >
+          {btn.label}
+        </div>
+      ))}
       {action && (
         <div
           className='touchbtns-btn action'
