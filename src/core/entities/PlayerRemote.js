@@ -259,6 +259,9 @@ export class PlayerRemote extends Entity {
     if (this.destroyed) return
     this.destroyed = true
 
+    // end any effect now (and its server timer); destroyed is already set, so clients get no ef: null
+    // for an id that may come back when the player rejoins
+    this.setEffect(null)
     clearTimeout(this.chatTimer)
     this.base.deactivate()
     this.avatar = null

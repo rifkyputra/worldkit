@@ -5,17 +5,16 @@ import { normalizeExit } from './anchorExit'
 import { HEALTH_MAX, nextHealth } from './playerHealth'
 import { warn } from './warn'
 import { isMultiplier } from './effectMovement'
-import { clearEffect } from './playerEffect'
+import { clearEffect, createEffectSlot } from './playerEffect'
 
 const SERVER_ONLY_HEALTH =
   'player.damage(), player.heal() and player.respawn() only work on the server; health is server-owned'
-
 export function createPlayerProxy(entity, player) {
   const world = player.world
   const position = new THREE.Vector3()
   const rotation = new THREE.Euler()
   const quaternion = new THREE.Quaternion()
-  let activeEffectConfig = null
+  const effectSlot = createEffectSlot(world, player)
   let voiceMod
   // health is server-owned: clients may not change it (see docs/design/2026-12-23-player-gameplay-calls.md)
   function setHealth(health) {
@@ -135,39 +134,10 @@ export function createPlayerProxy(entity, player) {
         effect.cancellable = opts.cancellable
         delete effect.freeze // overrides
       }
-      const config = {
-        effect,
-        onEnd: () => {
-          clearTimeout(config.timer)
-          if (activeEffectConfig !== config) return
-          activeEffectConfig = null
-          player.setEffect(null)
-          if (isServer && player.serverEffect === effect) {
-            player.serverEffect = null
-            world.network.send('entityModified', { id: player.data.id, ef: null })
-          }
-          opts.onEnd?.()
-        },
-      }
-      activeEffectConfig = config
-      player.setEffect(config.effect, config.onEnd)
-      if (isServer) {
-        // mark it server-owned so the client can't clear or replace it (src/server/authz.js)
-        player.serverEffect = effect
-        if (opts.duration) config.timer = setTimeout(config.onEnd, opts.duration * 1000)
-        world.network.send('entityModified', { id: player.data.id, ef: config.effect })
-      }
-      return {
-        get active() {
-          return activeEffectConfig === config
-        },
-        cancel: () => {
-          config.onEnd()
-        },
-      }
+      return effectSlot.apply(effect, { duration: opts.duration, onEnd: opts.onEnd })
     },
     cancelEffect() {
-      activeEffectConfig?.onEnd()
+      effectSlot.cancel()
     },
     push(force) {
       force = force.toArray()
@@ -213,7 +183,7 @@ export function createPlayerProxy(entity, player) {
       }
     },
     $cleanup() {
-      activeEffectConfig?.onEnd()
+      effectSlot.cancel()
       if (voiceMod) {
         voiceMod = world.livekit.removeModifier(voiceMod)
       }
