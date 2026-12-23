@@ -88,8 +88,10 @@ Server only. On a client it does nothing and logs a warning.
 
 ### `.respawn()`
 
-Heals the player to full and teleports them to the world spawn. Players are never respawned automatically, so call
-this when your game decides, usually from a `death` listener.
+Ends any active effect, heals the player to full and teleports them to the world spawn. Ending the effect works for
+effects applied by the server or by the player's client, so a frozen, snared or seated player comes back free, and the
+effect's `onEnd` runs. Players are never respawned automatically, so call this when your game decides, usually from a
+`death` listener.
 
 Server only. On a client it does nothing and logs a warning.
 

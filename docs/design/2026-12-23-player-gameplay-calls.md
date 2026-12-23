@@ -72,8 +72,15 @@ When the server applies a health change that takes a player from above 0 to 0, t
 `{ playerId }`, next to the existing `health` event in `PlayerRemote.modify`, and only on the server. It is added
 to the internal events list in `Apps.js`, like `health`, so apps can't fake it with `app.emit()`.
 
-`player.respawn()` (server-only) heals to full and teleports the player to the world spawn (the position and yaw
-of `world.network.spawn`). Nothing respawns automatically.
+`player.respawn()` (server-only) ends any active effect, heals to full and teleports the player to the world spawn
+(the position and yaw of `world.network.spawn`). Nothing respawns automatically. Ending the effect covers both
+server-applied and client-applied effects, so a frozen, snared or seated player comes back free: the server clears
+it on its copy of the player (running a server effect's `onEnd`) and broadcasts `ef: null`, the same message a
+server-ended effect sends (`src/core/extras/playerEffect.js`). For a server effect the client may get `ef: null`
+twice, which is harmless. So that a seat's `exit` does not move the player away from the spawn after the respawn
+teleport, a teleport on the local player now drops a pending anchor `exit` when no anchor holds the player.
+
+Decision (Rifky, 2026-12-23): `respawn()` clears any active effect; `death` stays server-only.
 
 ```js
 world.on('death', ({ playerId }) => {
@@ -105,10 +112,10 @@ player.applyEffect({ speed: 2, jump: 1.5, duration: 10 }) // on the server
 
 ## Affected parts
 
-`src/server/authz.js`, `src/core/extras/createPlayerProxy.js`, `src/core/entities/PlayerLocal.js` (movement and
-jump), `src/core/entities/PlayerRemote.js` (death), `src/core/systems/ServerNetwork.js` (resync on a rejected
-`ef`), `src/core/systems/Apps.js` (one entry in the internal events list), new `src/core/extras/effectMovement.js`
-and `src/core/extras/playerHealth.js`, `docs/scripting/world/Player.md`, `docs/scripting/world/World.md`.
+`src/server/authz.js`, `src/core/extras/createPlayerProxy.js`, `src/core/entities/PlayerLocal.js` (movement,
+jump, and a teleport dropping a stale anchor exit), `src/core/entities/PlayerRemote.js` (death), `src/core/systems/ServerNetwork.js` (resync on a rejected
+`ef`), `src/core/systems/Apps.js` (one entry in the internal events list), new `src/core/extras/effectMovement.js`,
+`src/core/extras/playerHealth.js` and `src/core/extras/playerEffect.js`, `docs/scripting/world/Player.md`, `docs/scripting/world/World.md`.
 
 ## Risks and rollback
 
@@ -122,20 +129,22 @@ and `src/core/extras/playerHealth.js`, `docs/scripting/world/Player.md`, `docs/s
 - A client `entityModified` with `health` has no effect on the server.
 - While a server effect is active, a client `ef` change is dropped and the sender gets the server effect back;
   `ef: null` is allowed only for a `cancellable` server effect. Client-applied effects still work.
-- Server scripts get `death` once when health reaches 0; `player.respawn()` restores full health at the spawn.
+- Server scripts get `death` once when health reaches 0; `player.respawn()` ends any active effect (clients are
+  told) and restores full health at the spawn.
 - `speed` and `jump` scale movement and jump while the effect is active and stop when it ends.
 
 ## Test plan
 
 `node:test`: authz (client `health` dropped, server effect protected, cancellable `null` allowed, client effects
-unaffected), the health clamp and the death transition, and the multiplier math. Then `npm test`,
+unaffected), the health clamp and the death transition, the effect cleared on respawn (server and client effects),
+and the multiplier math. Then `npm test`,
 `npm run build`, `npm run lint`. Browser e2e is not run here (`agent-browser` is not installed on the test host).
 
 ## Implementation steps
 
 1. Pure helpers `playerHealth.js` and `effectMovement.js` with tests.
 2. Authz: drop `health`, protect server effects; tests.
-3. Proxy: server-only `damage`/`heal`/`respawn`, server effect marker, server duration timer, `ef: null`
+3. Proxy: server-only `damage`/`heal`/`respawn` (respawn ends any effect), server effect marker, server duration timer, `ef: null`
    broadcast on end, `speed`/`jump` options.
 4. `ServerNetwork` resync, `PlayerRemote` `death` event, `Apps.js` internal event, `PlayerLocal` multipliers.
 5. Scripting docs.
