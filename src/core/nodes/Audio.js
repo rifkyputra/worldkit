@@ -2,12 +2,13 @@ import * as THREE from '../extras/three'
 import { every, isBoolean, isNumber, isString } from 'lodash-es'
 
 import { Node } from './Node'
+import { SOUND_GROUPS, createPlayTracker, fadeValueAt, normalizeFade } from '../extras/sound'
 
 const v1 = new THREE.Vector3()
 const v2 = new THREE.Vector3()
 const q1 = new THREE.Quaternion()
 
-const groups = ['music', 'sfx']
+const groups = SOUND_GROUPS
 const distanceModels = ['linear', 'inverse', 'exponential']
 
 const defaults = {
@@ -24,6 +25,7 @@ const defaults = {
   coneInnerAngle: 360,
   coneOuterAngle: 360,
   coneOuterGain: 0,
+  onEnd: null,
 }
 
 export class Audio extends Node {
@@ -43,8 +45,10 @@ export class Audio extends Node {
     this.coneInnerAngle = data.coneInnerAngle
     this.coneOuterAngle = data.coneOuterAngle
     this.coneOuterGain = data.coneOuterGain
+    this.onEnd = data.onEnd
 
-    this.n = 0
+    this.plays = createPlayTracker()
+    this.fadeState = null // { from, to, start, end } in AudioContext seconds while a fade() runs
     this.source = null
     this.gainNode = null
     this.pannerNode = null
@@ -54,8 +58,15 @@ export class Audio extends Node {
     this.startTime = null
   }
 
-  async mount() {
-    // ...
+  mount() {
+    this.preload()
+  }
+
+  // start loading the buffer early so the first play() is quick (client only)
+  preload() {
+    const audio = this.ctx?.world?.audio
+    if (!audio || !this._src) return
+    audio.preload(this._src).catch(() => {}) // play() reports load errors
   }
 
   commit(didMove) {
@@ -110,6 +121,7 @@ export class Audio extends Node {
     this._coneInnerAngle = source._coneInnerAngle
     this._coneOuterAngle = source._coneOuterAngle
     this._coneOuterGain = source._coneOuterGain
+    this._onEnd = source._onEnd
     return this
   }
 
@@ -124,6 +136,7 @@ export class Audio extends Node {
     this._src = value || null
     this.needsRebuild = true
     this.setDirty()
+    if (this.mounted) this.preload()
   }
 
   get volume() {
@@ -135,9 +148,8 @@ export class Audio extends Node {
       throw new Error('[audio] volume not a number')
     }
     this._volume = value
-    if (this.gainNode) {
-      this.gainNode.gain.value = this._volume
-    }
+    this.fadeState = null // setting the volume cancels a running fade
+    this.applyGain()
   }
 
   get loop() {
@@ -314,7 +326,7 @@ export class Audio extends Node {
     if (!this._src) return
     if (restartIfPlaying) this.stop()
     if (this.source) return
-    const n = ++this.n
+    const n = this.plays.begin()
     let buffer
     try {
       buffer = loader.get('audio', this._src)
@@ -323,14 +335,14 @@ export class Audio extends Node {
       console.error(err)
       return
     }
-    if (n !== this.n) return
+    if (!this.plays.isCurrent(n)) return
 
     this.source = audio.ctx.createBufferSource()
     this.source.buffer = buffer
     this.source.loop = this._loop
 
     this.gainNode = audio.ctx.createGain()
-    this.gainNode.gain.value = this._volume
+    this.applyGain()
 
     if (this._spatial) {
       this.pannerNode = audio.ctx.createPanner()
@@ -352,11 +364,20 @@ export class Audio extends Node {
     }
 
     audio.ready(() => {
-      if (n !== this.n) return
+      if (!this.plays.isCurrent(n)) return
       this.startTime = audio.ctx.currentTime - this.offset
       this.source.start(0, this.offset)
       if (!this._loop) {
-        this.source.onended = () => this.stop()
+        this.source.onended = () => {
+          // only the current play, ending by itself, reaches onEnd (stop/pause/replace cancel it)
+          if (!this.plays.ended(n)) return
+          this.stop()
+          try {
+            this._onEnd?.()
+          } catch (err) {
+            console.error(err)
+          }
+        }
       }
     })
   }
@@ -365,7 +386,7 @@ export class Audio extends Node {
     const audio = this.ctx.world.audio
     if (!audio) return
     if (this.source) {
-      this.n++
+      this.plays.cancel()
       this.offset = audio.ctx.currentTime - this.startTime
       this.source.onended = null
       this.source.stop()
@@ -380,7 +401,7 @@ export class Audio extends Node {
   stop() {
     const audio = this.ctx.world.audio
     if (!audio) return
-    this.n++
+    this.plays.cancel()
     this.offset = 0
     if (this.source) {
       this.source.onended = null
@@ -390,6 +411,47 @@ export class Audio extends Node {
       this.gainNode = null
       this.pannerNode?.disconnect()
       this.pannerNode = null
+    }
+  }
+
+  get onEnd() {
+    return this._onEnd
+  }
+
+  set onEnd(value = defaults.onEnd) {
+    if (value !== null && typeof value !== 'function') {
+      throw new Error('[audio] onEnd not a function')
+    }
+    this._onEnd = value
+  }
+
+  // ramp the volume to `volume` over `seconds`; .volume reads the target at once
+  fade(volume, seconds) {
+    normalizeFade(volume, seconds)
+    const audio = this.ctx?.world?.audio
+    if (!audio || seconds === 0) {
+      this.volume = volume
+      return
+    }
+    const now = audio.ctx.currentTime
+    const from = this.fadeState ? fadeValueAt(this.fadeState, now) : this._volume
+    this.fadeState = { from, to: volume, start: now, end: now + seconds }
+    this._volume = volume
+    this.applyGain()
+  }
+
+  // set the gain node to the volume, or to the running fade from where it is now
+  applyGain() {
+    if (!this.gainNode) return
+    const gain = this.gainNode.gain
+    const now = this.ctx.world.audio.ctx.currentTime
+    gain.cancelScheduledValues(now)
+    if (this.fadeState && now < this.fadeState.end) {
+      gain.setValueAtTime(fadeValueAt(this.fadeState, now), now)
+      gain.linearRampToValueAtTime(this.fadeState.to, this.fadeState.end)
+    } else {
+      this.fadeState = null
+      gain.setValueAtTime(this._volume, now)
     }
   }
 
@@ -495,6 +557,15 @@ export class Audio extends Node {
         },
         setPlaybackRate(rate) {
           self.setPlaybackRate(rate)
+        },
+        get onEnd() {
+          return self.onEnd
+        },
+        set onEnd(value) {
+          self.onEnd = value
+        },
+        fade(volume, seconds) {
+          self.fade(volume, seconds)
         },
       }
       proxy = Object.defineProperties(proxy, Object.getOwnPropertyDescriptors(super.getProxy())) // inherit Node properties
