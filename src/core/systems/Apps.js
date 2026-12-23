@@ -7,6 +7,7 @@ import { getRef } from '../nodes/Node'
 import { Layers } from '../extras/Layers'
 import { ControlPriorities } from '../extras/ControlPriorities'
 import { warn } from '../extras/warn'
+import { normalizeSoundOptions } from '../extras/sound'
 
 const isBrowser = typeof window !== 'undefined'
 
@@ -215,6 +216,18 @@ export class Apps extends System {
             reject(err)
           }
         })
+      },
+      playSound(entity, src, options) {
+        if (!src || typeof src !== 'string') throw new Error('[playSound] src must be a string')
+        const opts = normalizeSoundOptions(options)
+        if (!world.audio) return warn('[world.playSound] sounds only play on the client')
+        const hook = entity.getDeadHook()
+        world.audio.playSound(src, opts, () => hook.dead)
+      },
+      preloadSound(entity, src) {
+        if (!src || typeof src !== 'string') throw new Error('[preloadSound] src must be a string')
+        if (!world.audio) return Promise.resolve()
+        return world.audio.preload(src).then(() => {})
       },
       getQueryParam(entity, key) {
         if (!isBrowser) {
