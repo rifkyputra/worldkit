@@ -4,6 +4,7 @@ import * as THREE from './three'
 import { normalizeExit } from './anchorExit'
 import { HEALTH_MAX, nextHealth } from './playerHealth'
 import { warn } from './warn'
+import { isMultiplier } from './effectMovement'
 
 const SERVER_ONLY_HEALTH =
   'player.damage(), player.heal() and player.respawn() only work on the server; health is server-owned'
@@ -122,6 +123,8 @@ export function createPlayerProxy(entity, player) {
       if (opts.snare) effect.snare = opts.snare
       if (opts.freeze) effect.freeze = opts.freeze
       if (opts.turn) effect.turn = opts.turn
+      if (isMultiplier(opts.speed)) effect.speed = opts.speed
+      if (isMultiplier(opts.jump)) effect.jump = opts.jump
       // the server counts its own effects' duration, so a client can't end them early
       if (opts.duration && !isServer) effect.duration = opts.duration
       const exit = normalizeExit(opts.exit)

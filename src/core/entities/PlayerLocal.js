@@ -12,6 +12,7 @@ import { ControlPriorities } from '../extras/ControlPriorities'
 import { isBoolean, isNumber } from 'lodash-es'
 import { hasRank, Ranks } from '../extras/ranks'
 import { anchorExitPose } from '../extras/anchorExit'
+import { effectJumpHeight, effectMoveSpeed } from '../extras/effectMovement'
 
 const UP = new THREE.Vector3(0, 1, 0)
 const DOWN = new THREE.Vector3(0, -1, 0)
@@ -431,7 +432,6 @@ export class PlayerLocal extends Entity {
     const xr = this.isXR
     const freeze = this.data.effect?.freeze
     const anchor = this.getAnchorMatrix()
-    const snare = this.data.effect?.snare || 0
 
     if (anchor && !this.capsuleDisabled) {
       this.capsule.setActorFlag(PHYSX.PxActorFlagEnum.eDISABLE_SIMULATION, true)
@@ -700,8 +700,7 @@ export class PlayerLocal extends Entity {
 
       // apply move force, projected onto ground normal
       if (this.moving) {
-        let moveSpeed = (this.running ? 6 : 3) * this.mass // run
-        moveSpeed *= 1 - snare
+        const moveSpeed = effectMoveSpeed(this.running, this.mass, this.data.effect) // walk/run, snare, speed
         const slopeRotation = q1.setFromUnitVectors(UP, this.groundNormal)
         const moveForce = v1.copy(this.moveDir).multiplyScalar(moveSpeed * 10).applyQuaternion(slopeRotation) // prettier-ignore
         this.capsule.addForce(moveForce.toPxVec3(), PHYSX.PxForceModeEnum.eFORCE, true)
@@ -719,7 +718,8 @@ export class PlayerLocal extends Entity {
         false && !this.grounded && !this.airJumped && this.jumpPressed && !this.world.builder?.enabled // temp: disabled
       if (shouldJump || shouldAirJump) {
         // calc velocity needed to reach jump height
-        let jumpVelocity = Math.sqrt(2 * this.effectiveGravity * this.jumpHeight)
+        const jumpHeight = effectJumpHeight(this.jumpHeight, this.data.effect)
+        let jumpVelocity = Math.sqrt(2 * this.effectiveGravity * jumpHeight)
         jumpVelocity = jumpVelocity * (1 / Math.sqrt(this.mass))
         // update velocity
         const velocity = this.capsule.getLinearVelocity()
