@@ -2,7 +2,6 @@ import * as THREE from '../extras/three'
 
 import { System } from './System'
 import { createSoundLimiter } from '../extras/sound'
-import { warn } from '../extras/warn'
 
 const up = new THREE.Vector3(0, 1, 0)
 const v1 = new THREE.Vector3()
@@ -61,15 +60,28 @@ export class ClientAudio extends System {
   /**
    * Fire-and-forget sound with its own source, so overlapping calls never cut each other off.
    * `options` must come from normalizeSoundOptions(). `isDead` stops a sound whose app died while it loaded.
+   * At the cap the oldest one-shot is stopped silently so this one always plays.
    */
   async playSound(src, options, isDead) {
     // before the first gesture the context is suspended: skip instead of queueing stale sounds
     if (!this.unlocked) return
-    const release = this.oneShots.acquire()
-    if (!release) {
-      warn('[playSound] too many sounds at once, some were skipped')
-      return
+    let stolen = false
+    let source = null
+    let gain = null
+    let panner = null
+    const cleanup = () => {
+      if (source) {
+        source.onended = null
+        source.stop()
+        source.disconnect()
+      }
+      gain?.disconnect()
+      panner?.disconnect()
     }
+    const release = this.oneShots.acquire(() => {
+      stolen = true // still loading: never starts; playing: stopped now
+      cleanup()
+    })
     let buffer
     try {
       buffer = await this.preload(src)
@@ -78,14 +90,9 @@ export class ClientAudio extends System {
       console.error(err)
       return
     }
-    if (isDead?.() || this.ctx.state === 'closed') return release()
-    const source = this.ctx.createBufferSource()
-    source.buffer = buffer
-    source.playbackRate.value = options.playbackRate
-    const gain = this.ctx.createGain()
+    if (stolen || isDead?.() || this.ctx.state === 'closed') return release()
+    gain = this.ctx.createGain()
     gain.gain.value = options.volume
-    source.connect(gain)
-    let panner = null
     if (options.spatial) {
       const [x, y, z] = options.position
       panner = this.ctx.createPanner()
@@ -106,6 +113,10 @@ export class ClientAudio extends System {
     } else {
       gain.connect(this.groupGains[options.group])
     }
+    source = this.ctx.createBufferSource()
+    source.buffer = buffer
+    source.playbackRate.value = options.playbackRate
+    source.connect(gain)
     source.onended = () => {
       source.onended = null
       source.disconnect()

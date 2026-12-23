@@ -9,16 +9,20 @@ import {
   normalizeSoundOptions,
 } from '../src/core/extras/sound.js'
 
-test('limiter: allows up to the cap, then refuses until a slot frees', () => {
+test('limiter: at the cap the oldest sound is stolen so the newest plays', () => {
   const limiter = createSoundLimiter(3)
-  const releases = [limiter.acquire(), limiter.acquire(), limiter.acquire()]
-  assert.ok(releases.every(Boolean))
+  const stolen = []
+  const releases = [0, 1, 2].map(i => limiter.acquire(() => stolen.push(i)))
   assert.equal(limiter.active, 3)
-  assert.equal(limiter.acquire(), null)
-  releases[0]()
-  assert.equal(limiter.active, 2)
-  assert.ok(limiter.acquire())
+  assert.deepEqual(stolen, [])
+  const release = limiter.acquire(() => stolen.push(3))
+  assert.equal(typeof release, 'function')
+  assert.deepEqual(stolen, [0], 'oldest stolen, once')
   assert.equal(limiter.active, 3)
+  releases[0]() // the stolen sound ending later must not free anyone else's slot
+  assert.equal(limiter.active, 3)
+  limiter.acquire(() => stolen.push(4))
+  assert.deepEqual(stolen, [0, 1], 'next oldest goes next')
 })
 
 test('limiter: a release frees its slot only once', () => {
@@ -32,10 +36,13 @@ test('limiter: a release frees its slot only once', () => {
 
 test('limiter: a burst from a script loop never exceeds the default cap', () => {
   const limiter = createSoundLimiter()
-  let started = 0
-  for (let i = 0; i < 1000; i++) if (limiter.acquire()) started++
-  assert.equal(started, MAX_ONE_SHOTS)
+  let stolen = 0
+  for (let i = 0; i < 1000; i++) {
+    limiter.acquire(() => stolen++)
+    assert.ok(limiter.active <= MAX_ONE_SHOTS)
+  }
   assert.equal(limiter.active, MAX_ONE_SHOTS)
+  assert.equal(stolen, 1000 - MAX_ONE_SHOTS)
 })
 
 test('play tracker: a play that ends by itself fires once', () => {

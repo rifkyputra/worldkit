@@ -8,23 +8,26 @@ export const MAX_ONE_SHOTS = 32
 const isFiniteNumber = value => typeof value === 'number' && Number.isFinite(value)
 
 /**
- * Caps concurrent one-shots. acquire() returns a release function, or null when the cap is full.
- * Each release function frees its slot once, however often it is called.
+ * Caps concurrent one-shots. acquire(onSteal) always grants a slot and returns its release function. When the cap
+ * is full it first takes the oldest slot away and calls that slot's onSteal, so the newest sound always plays.
+ * Each release function frees its slot once, however often it is called, and does nothing after a steal.
  */
 export function createSoundLimiter(max = MAX_ONE_SHOTS) {
-  let active = 0
+  const slots = new Set() // insertion order: oldest first
   return {
     get active() {
-      return active
+      return slots.size
     },
-    acquire() {
-      if (active >= max) return null
-      active++
-      let released = false
+    acquire(onSteal) {
+      if (slots.size >= max) {
+        const oldest = slots.values().next().value
+        slots.delete(oldest)
+        oldest.onSteal?.()
+      }
+      const slot = { onSteal }
+      slots.add(slot)
       return () => {
-        if (released) return
-        released = true
-        active--
+        slots.delete(slot)
       }
     },
   }
