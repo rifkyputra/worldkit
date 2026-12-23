@@ -20,6 +20,7 @@ const BACKWARD = new THREE.Vector3(0, 0, 1)
 const SCALE_IDENTITY = new THREE.Vector3(1, 1, 1)
 const POINTER_LOOK_SPEED = 0.1
 const PAN_LOOK_SPEED = 0.4
+const STICK_LOOK_SPEED = 2.5 // radians per second at full gamepad stick
 const ZOOM_SPEED = 2
 const MIN_ZOOM = 0
 const MAX_ZOOM = 8
@@ -321,6 +322,7 @@ export class PlayerLocal extends Entity {
         }
       },
     })
+    this.jumpAction = this.control.bind('jump', ['space', 'touchA', 'gamepadA', 'xrRightBtn1'])
     this.control.camera.write = true
     this.control.camera.position.copy(this.cam.position)
     this.control.camera.quaternion.copy(this.cam.quaternion)
@@ -848,6 +850,13 @@ export class PlayerLocal extends Entity {
       this.cam.rotation.z = 0
     }
 
+    // gamepad right stick looks around too
+    if (!xr) {
+      const look = this.control.gamepadRightStick.value
+      this.cam.rotation.x += -look.z * STICK_LOOK_SPEED * delta
+      this.cam.rotation.y += -look.x * STICK_LOOK_SPEED * delta
+    }
+
     // ensure we can't look too far up/down
     if (!xr) {
       this.cam.rotation.x = clamp(this.cam.rotation.x, -89 * DEG2RAD, 89 * DEG2RAD)
@@ -875,19 +884,16 @@ export class PlayerLocal extends Entity {
       this.stick.active = this.stick.center.distanceTo(this.stick.touch.position) > 3
     }
 
-    // watch jump presses to either fly or air-jump
-    this.jumpDown = xr ? this.control.xrRightBtn1.down : this.control.space.down || this.control.touchA.down
-    if (xr ? this.control.xrRightBtn1.pressed : this.control.space.pressed || this.control.touchA.pressed) {
+    // watch jump presses to either fly or air-jump (space, touchA, gamepadA or xrRightBtn1)
+    this.jumpDown = this.jumpAction.down
+    if (this.jumpAction.pressed) {
       this.jumpPressed = true
     }
 
-    // get our movement direction
-    this.moveDir.set(0, 0, 0)
-    if (xr) {
-      // in xr use controller input
-      this.moveDir.x = this.control.xrLeftStick.value.x
-      this.moveDir.z = this.control.xrLeftStick.value.z
-    } else if (this.stick?.active) {
+    // report the touch joystick as touchStick, then read the merged move (keys, touch, gamepad, xr)
+    let stickX = 0
+    let stickY = 0
+    if (this.stick?.active) {
       // if we have a touch joystick use that
       const touchX = this.stick.touch.position.x
       const touchY = this.stick.touch.position.y
@@ -901,18 +907,12 @@ export class PlayerLocal extends Entity {
         this.stick.center.x = touchX + (moveRadius * dx) / distance
         this.stick.center.y = touchY + (moveRadius * dy) / distance
       }
-      const stickX = (touchX - this.stick.center.x) / moveRadius
-      const stickY = (touchY - this.stick.center.y) / moveRadius
-      this.moveDir.x = stickX
-      this.moveDir.z = stickY
+      stickX = (touchX - this.stick.center.x) / moveRadius
+      stickY = (touchY - this.stick.center.y) / moveRadius
       this.world.emit('stick', this.stick)
-    } else {
-      // otherwise use keyboard
-      if (this.control.keyW.down || this.control.arrowUp.down) this.moveDir.z -= 1
-      if (this.control.keyS.down || this.control.arrowDown.down) this.moveDir.z += 1
-      if (this.control.keyA.down || this.control.arrowLeft.down) this.moveDir.x -= 1
-      if (this.control.keyD.down || this.control.arrowRight.down) this.moveDir.x += 1
     }
+    this.world.controls.setTouchStick(stickX, stickY)
+    this.moveDir.copy(this.control.move.value)
 
     // we're moving if direction is set
     this.moving = this.moveDir.length() > 0
@@ -929,8 +929,8 @@ export class PlayerLocal extends Entity {
     }
 
     // determine if we're "running"
-    if (this.stick?.active || xr) {
-      // touch/xr joysticks at full extent
+    if (this.control.move.analog) {
+      // touch/gamepad/xr joysticks at full extent
       this.running = this.moving && this.moveDir.length() > 0.9
     } else {
       // or keyboard shift key
