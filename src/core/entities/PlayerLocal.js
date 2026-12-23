@@ -1167,6 +1167,8 @@ export class PlayerLocal extends Entity {
   teleport({ position, rotationY }) {
     position = position.isVector3 ? position : new THREE.Vector3().fromArray(position)
     const hasRotation = isNumber(rotationY)
+    // a teleport after an anchored effect ended (e.g. respawn()) wins over that effect's exit
+    if (!this.getAnchorMatrix()) this.anchorExit = null
     if (!this.capsule) {
       // init() has not built the physics capsule yet: replay once it has
       this.pendingTeleport = { position: position.clone(), rotationY }

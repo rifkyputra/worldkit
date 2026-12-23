@@ -5,6 +5,7 @@ import { normalizeExit } from './anchorExit'
 import { HEALTH_MAX, nextHealth } from './playerHealth'
 import { warn } from './warn'
 import { isMultiplier } from './effectMovement'
+import { clearEffect } from './playerEffect'
 
 const SERVER_ONLY_HEALTH =
   'player.damage(), player.heal() and player.respawn() only work on the server; health is server-owned'
@@ -105,6 +106,7 @@ export function createPlayerProxy(entity, player) {
     },
     respawn() {
       if (!world.network.isServer) return warn(SERVER_ONLY_HEALTH)
+      clearEffect(world, player) // come back free of any freeze, snare or seat
       setHealth(HEALTH_MAX)
       const spawn = world.network.spawn
       const rotationY = new THREE.Euler().setFromQuaternion(quaternion.fromArray(spawn.quaternion), 'YXZ').y
