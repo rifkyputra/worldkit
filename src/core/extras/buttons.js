@@ -1,3 +1,23 @@
+// W3C standard gamepad mapping: the index in this list is the button index in Gamepad.buttons.
+export const gamepadButtons = [
+  'gamepadA',
+  'gamepadB',
+  'gamepadX',
+  'gamepadY',
+  'gamepadLeftShoulder',
+  'gamepadRightShoulder',
+  'gamepadLeftTrigger',
+  'gamepadRightTrigger',
+  'gamepadSelect',
+  'gamepadStart',
+  'gamepadLeftStickClick',
+  'gamepadRightStickClick',
+  'gamepadUp',
+  'gamepadDown',
+  'gamepadLeft',
+  'gamepadRight',
+]
+
 export const buttons = new Set([
   'keyA',
   'keyB',
@@ -70,6 +90,7 @@ export const buttons = new Set([
   'mouseLeft',
   'mouseRight',
   'metaLeft',
+  ...gamepadButtons,
 ])
 
 export const codeToProp = {

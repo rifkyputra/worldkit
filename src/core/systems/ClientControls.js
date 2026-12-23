@@ -1,6 +1,7 @@
 import { isTouch } from '../../client/utils'
 import { bindRotations } from '../extras/bindRotations'
-import { buttons, codeToProp } from '../extras/buttons'
+import { buttons, codeToProp, gamepadButtons } from '../extras/buttons'
+import { combineButtons, mergeMove, readStandardGamepad } from '../extras/inputMapping'
 import * as THREE from '../extras/three'
 import { System } from './System'
 
@@ -13,6 +14,9 @@ const HandednessRight = 'right'
 
 const XR_TREMOR_SMOOTHING_FACTOR = 0.6
 
+const MAX_TOUCH_BUTTONS = 4
+const MAX_TOUCH_LABEL = 12
+
 const m1 = new THREE.Matrix4()
 const m2 = new THREE.Matrix4()
 const v1 = new THREE.Vector3()
@@ -23,6 +27,7 @@ const q2 = new THREE.Quaternion()
 const captured = new Set()
 
 let actionIds = 0
+let bindingIds = 0
 
 /**
  * Control System
@@ -59,6 +64,9 @@ const controlTypes = {
   xrRightBtn2: createButton,
   touchA: createButton,
   touchB: createButton,
+  gamepadLeftStick: createVector,
+  gamepadRightStick: createVector,
+  move: createMove,
 }
 
 export class ClientControls extends System {
@@ -85,6 +93,9 @@ export class ClientControls extends System {
       delta: 0,
     }
     this.xrSession = null
+    this.gamepadActive = false
+    this.touchButtons = [] // [{ id, label }] app touch buttons shown by CoreUI
+    this.touchBindings = new Map() // id -> binding
   }
 
   start() {
@@ -328,6 +339,100 @@ export class ClientControls extends System {
         }
       })
     }
+    this.pollGamepad()
+    this.updateBindings()
+  }
+
+  pollGamepad() {
+    let pad = null
+    try {
+      const pads = navigator.getGamepads?.()
+      if (pads) {
+        for (const p of pads) {
+          if (p?.connected) {
+            pad = p
+            break
+          }
+        }
+      }
+    } catch (err) {
+      // gamepad access can be blocked by permissions policy
+    }
+    // one last pass after a disconnect releases everything
+    if (!pad && !this.gamepadActive) return
+    this.gamepadActive = !!pad
+    const state = readStandardGamepad(pad)
+    for (const prop of gamepadButtons) {
+      const { down, value } = state.buttons[prop]
+      if (down !== this.buttonsDown.has(prop)) {
+        this.setButton(prop, down)
+      }
+      for (const control of this.controls) {
+        const button = control.entries[prop]
+        if (button) button.value = value
+      }
+    }
+    this.applyStick('gamepadLeftStick', state.leftStick.x, state.leftStick.z)
+    this.applyStick('gamepadRightStick', state.rightStick.x, state.rightStick.z)
+  }
+
+  applyStick(prop, x, z) {
+    let captured = false
+    for (const control of this.controls) {
+      const stick = control.entries[prop]
+      if (!stick) continue
+      stick.value.x = captured ? 0 : x
+      stick.value.z = captured ? 0 : z
+      if (stick.capture) captured = true
+    }
+  }
+
+  setTouchStick(x, z) {
+    this.applyStick('touchStick', x, z)
+  }
+
+  updateBindings() {
+    for (const control of this.controls) {
+      for (const binding of control.bindings.values()) {
+        const action = binding.action
+        const next = combineButtons(action.down, binding.inputs)
+        action.down = next.down
+        action.value = next.value
+        if (next.pressed) {
+          action.pressed = true
+          safeCall(action.onPress)
+        }
+        if (next.released) {
+          action.released = true
+          safeCall(action.onRelease)
+        }
+      }
+    }
+  }
+
+  buildTouchButtons() {
+    this.touchButtons = []
+    this.touchBindings.clear()
+    for (const control of this.controls) {
+      for (const binding of control.bindings.values()) {
+        if (!binding.touch || this.touchButtons.length >= MAX_TOUCH_BUTTONS) continue
+        this.touchButtons.push({ id: binding.id, label: binding.label })
+        this.touchBindings.set(binding.id, binding)
+      }
+    }
+    this.world.emit('touch-buttons', this.touchButtons)
+  }
+
+  setActionTouch(id, down) {
+    const touch = this.touchBindings.get(id)?.touch
+    if (!touch) return
+    if (down && !touch.down) {
+      touch.down = true
+      touch.pressed = true
+    } else if (!down && touch.down) {
+      touch.down = false
+      touch.released = true
+    }
   }
 
   postLateUpdate() {
@@ -342,6 +447,14 @@ export class ClientControls extends System {
         if (value.$button) {
           value.pressed = false
           value.released = false
+        }
+      }
+      for (const binding of control.bindings.values()) {
+        binding.action.pressed = false
+        binding.action.released = false
+        if (binding.touch) {
+          binding.touch.pressed = false
+          binding.touch.released = false
         }
       }
     }
@@ -394,7 +507,42 @@ export class ClientControls extends System {
       options,
       entries,
       actions: null,
+      bindings: new Map(), // name -> { id, action, inputs, touch, label }
       api: {
+        bind(name, inputs, opts = {}) {
+          if (typeof name !== 'string' || !name) {
+            throw new Error('[control] bind name must be a non-empty string')
+          }
+          if (!Array.isArray(inputs)) {
+            throw new Error('[control] bind inputs must be an array of input names')
+          }
+          const entryList = inputs.map(input => {
+            const entry = typeof input === 'string' ? self.ensureEntry(control, input) : null
+            if (!entry?.$button) throw new Error(`[control] bind: ${input} is not a button input`)
+            return entry
+          })
+          let touch = null
+          let label = null
+          if (opts.touch !== undefined && opts.touch !== null) {
+            if (typeof opts.touch !== 'string') throw new Error('[control] bind touch must be a label string')
+            label = opts.touch.slice(0, MAX_TOUCH_LABEL)
+            touch = { down: false, pressed: false, released: false }
+            entryList.push(touch)
+          }
+          const old = control.bindings.get(name)
+          const action = {
+            name,
+            down: false,
+            pressed: false,
+            released: false,
+            value: 0,
+            onPress: null,
+            onRelease: null,
+          }
+          control.bindings.set(name, { id: ++bindingIds, action, inputs: entryList, touch, label })
+          if (touch || old?.touch) self.buildTouchButtons()
+          return action
+        },
         hideReticle(value = true) {
           if (reticleSupressor && value) return
           if (!reticleSupressor && !value) return
@@ -422,6 +570,7 @@ export class ClientControls extends System {
           const idx = this.controls.indexOf(control)
           if (idx === -1) return
           this.controls.splice(idx, 1)
+          if (this.touchButtons.length) this.buildTouchButtons()
           options.onRelease?.()
         },
       },
@@ -447,20 +596,27 @@ export class ClientControls extends System {
         if (prop in entries) {
           return entries[prop]
         }
-        // new button item
-        if (buttons.has(prop)) {
-          entries[prop] = createButton(self, control, prop)
-          return entries[prop]
-        }
-        // new item based on type
-        const createType = controlTypes[prop]
-        if (createType) {
-          entries[prop] = createType(self, control, prop)
-          return entries[prop]
-        }
-        return undefined
+        // new item
+        return self.ensureEntry(control, prop)
       },
     })
+  }
+
+  ensureEntry(control, prop) {
+    const entries = control.entries
+    if (Object.hasOwn(entries, prop)) return entries[prop]
+    // new button item
+    if (buttons.has(prop)) {
+      entries[prop] = createButton(this, control, prop)
+      return entries[prop]
+    }
+    // new item based on type
+    const createType = controlTypes[prop]
+    if (createType) {
+      entries[prop] = createType(this, control, prop)
+      return entries[prop]
+    }
+    return undefined
   }
 
   releaseAllButtons() {
@@ -496,6 +652,11 @@ export class ClientControls extends System {
   }
 
   setTouchBtn(prop, down) {
+    this.setButton(prop, down)
+  }
+
+  // presses or releases a button through the priority and capture chain (touch and gamepad buttons)
+  setButton(prop, down) {
     if (down) {
       this.buttonsDown.add(prop)
       for (const control of this.controls) {
@@ -503,7 +664,7 @@ export class ClientControls extends System {
         if (button?.$button) {
           button.pressed = true
           button.down = true
-          const capture = button.onPress?.()
+          const capture = safeCall(button.onPress)
           if (capture || button.capture) break
         }
       }
@@ -514,7 +675,7 @@ export class ClientControls extends System {
         if (button?.$button && button.down) {
           button.down = false
           button.released = true
-          button.onRelease?.()
+          safeCall(button.onRelease)
         }
       }
     }
@@ -788,6 +949,25 @@ export class ClientControls extends System {
 
   onXRSession = session => {
     this.xrSession = session
+    if (!session) this.resetXRInputs()
+  }
+
+  // xr entries keep their last values when the session ends, and move/actions read them outside xr too
+  resetXRInputs() {
+    this.applyStick('xrLeftStick', 0, 0)
+    this.applyStick('xrRightStick', 0, 0)
+    for (const control of this.controls) {
+      for (const key in control.entries) {
+        const button = control.entries[key]
+        if (!key.startsWith('xr') || !button.$button) continue
+        button.value = 0
+        if (button.down) {
+          button.down = false
+          button.released = true
+          safeCall(button.onRelease)
+        }
+      }
+    }
   }
 
   isInputFocused() {
@@ -812,6 +992,16 @@ export class ClientControls extends System {
   }
 }
 
+// script callbacks run inside the frame loop for gamepad and actions, so one bad callback must not stop it
+function safeCall(fn) {
+  if (!fn) return
+  try {
+    return fn()
+  } catch (err) {
+    console.error(err)
+  }
+}
+
 function createButton(controls, control, prop) {
   const down = controls.buttonsDown.has(prop)
   const pressed = down
@@ -833,6 +1023,40 @@ function createVector(controls, control, prop) {
     $vector: true,
     value: new THREE.Vector3(),
     capture: false,
+  }
+}
+
+const MOVE_KEYS = ['keyW', 'keyA', 'keyS', 'keyD', 'arrowUp', 'arrowDown', 'arrowLeft', 'arrowRight']
+const MOVE_STICKS = ['touchStick', 'gamepadLeftStick', 'xrLeftStick']
+
+// one move vector from WASD/arrows and every stick, read from this control's own entries so capture applies
+function createMove(controls, control) {
+  for (const prop of MOVE_KEYS) controls.ensureEntry(control, prop)
+  for (const prop of MOVE_STICKS) controls.ensureEntry(control, prop)
+  const e = control.entries
+  const value = new THREE.Vector3()
+  let analog = false
+  function read() {
+    const keys = {
+      forward: e.keyW.down || e.arrowUp.down,
+      back: e.keyS.down || e.arrowDown.down,
+      left: e.keyA.down || e.arrowLeft.down,
+      right: e.keyD.down || e.arrowRight.down,
+    }
+    const move = mergeMove(keys, [e.touchStick.value, e.gamepadLeftStick.value, e.xrLeftStick.value])
+    value.set(move.x, 0, move.z)
+    analog = move.analog
+  }
+  return {
+    $vector: true,
+    get value() {
+      read()
+      return value
+    },
+    get analog() {
+      read()
+      return analog
+    },
   }
 }
 

@@ -37,6 +37,82 @@ Here is a list of available button properties:
 
 `keyA` to `keyZ`, `digit0` to `digit9`, `minus`, `equal`, `bracketLeft`, `bracketRight`, `backslash`, `semicolon`, `quote`, `backquote`, `comma`, `period`, `slash`, `arrowUp`, `arrowDown`, `arrowLeft`, `arrowRight`, `home`, `end`, `pageUp`, `pageDown`, `tab`, `capsLock`, `shiftLeft`, `shiftRight`, `controlLeft`, `controlRight`, `altLeft`, `altRight`, `enter`, `space`, `backspace`, `delete`, `escape`, `mouseLeft`, `mouseRight`, `metaLeft`.
 
+### Gamepad
+
+The first connected gamepad is read every frame using the standard layout (Xbox and PlayStation pads in current
+browsers). Browsers only report a gamepad after the player presses one of its buttons while the page is focused.
+
+Gamepad buttons work like any other button (`onPress`, `onRelease`, `down`, `pressed`, `released`, `capture`):
+
+`gamepadA`, `gamepadB`, `gamepadX`, `gamepadY` (face buttons, bottom, right, left, top), `gamepadLeftShoulder`,
+`gamepadRightShoulder`, `gamepadLeftTrigger`, `gamepadRightTrigger`, `gamepadSelect`, `gamepadStart`,
+`gamepadLeftStickClick`, `gamepadRightStickClick`, `gamepadUp`, `gamepadDown`, `gamepadLeft`, `gamepadRight` (d-pad).
+
+Triggers count as `down` past half travel, and `value` gives the analog amount from `0` to `1`.
+
+The sticks are vectors: `gamepadLeftStick.value` and `gamepadRightStick.value` (Vector3). `x` is right and `z` is
+down (pushing the stick away from you gives a negative `z`), from `-1` to `1`. A small deadzone hides stick drift.
+Set `capture` on a stick to hide it from lower-priority controls.
+
+```javascript
+app.on('update', () => {
+  const look = control.gamepadRightStick.value
+  if (control.gamepadRightTrigger.down) {
+    console.log('firing at', control.gamepadRightTrigger.value)
+  }
+})
+```
+
+### Actions
+
+`control.bind(name, inputs, options)` combines several button inputs into one named action, so one script reads
+keyboard, touch, gamepad and XR the same way. It returns an object with the same shape as a button:
+
+*   `down` (Boolean): `true` while any of the inputs is held.
+*   `pressed` (Boolean): `true` for the single frame the action starts.
+*   `released` (Boolean): `true` for the single frame the last input lets go.
+*   `value` (Number): The largest analog value among held inputs (for triggers), or `1` for a held key.
+*   `onPress` / `onRelease` (Function): Called on those edges.
+
+`inputs` is an array of button names from this page. A quick tap that starts and ends within one frame still
+gives one press and one release. Binding the same name again replaces the old action. If a higher-priority
+control captures one of the inputs, it doesn't reach the action.
+
+```javascript
+const jump = control.bind('jump', ['space', 'touchA', 'gamepadA', 'xrRightBtn1'])
+jump.onPress = () => { console.log('jump') }
+```
+
+#### Touch buttons
+
+Pass `{ touch: 'Label' }` to also show an on-screen button for the action on phones and tablets. Pressing it drives
+the action like any of its other inputs. Up to four app touch buttons show at once, labels are cut to 12
+characters, and they go away when the control is released.
+
+```javascript
+const fire = control.bind('fire', ['mouseLeft', 'gamepadRightTrigger'], { touch: 'Fire' })
+app.on('update', () => {
+  if (fire.pressed) console.log('fire')
+})
+```
+
+### Move
+
+`control.move.value` (Vector3) is one movement vector from WASD, the arrow keys, the on-screen joystick
+(`touchStick`), `gamepadLeftStick` and `xrLeftStick`. `x` is right and `z` is back, and its length is at most `1`.
+`control.move.analog` is `true` when the movement comes only from sticks, which is handy for "full tilt means run".
+
+```javascript
+app.on('update', delta => {
+  const move = control.move.value
+  if (move.x !== 0 || move.z !== 0) {
+    console.log('moving', move.x, move.z, control.move.analog ? '(stick)' : '(keys)')
+  }
+})
+```
+
+`control.touchStick.value` alone gives the on-screen joystick with the same axes.
+
 ### Pointer
 
 Access pointer (mouse) information.
