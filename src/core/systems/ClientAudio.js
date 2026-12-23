@@ -1,6 +1,8 @@
 import * as THREE from '../extras/three'
 
 import { System } from './System'
+import { createSoundLimiter } from '../extras/sound'
+import { warn } from '../extras/warn'
 
 const up = new THREE.Vector3(0, 1, 0)
 const v1 = new THREE.Vector3()
@@ -34,6 +36,7 @@ export class ClientAudio extends System {
     this.listener.upY.value = 1
     this.listener.upZ.value = 0
     this.lastDelta = 0
+    this.oneShots = createSoundLimiter()
 
     this.queue = []
     this.unlocked = this.ctx.state !== 'suspended'
@@ -45,6 +48,72 @@ export class ClientAudio extends System {
   ready(fn) {
     if (this.unlocked) return fn()
     this.queue.push(fn)
+  }
+
+  // load a sound into the loader cache without playing it
+  preload(src) {
+    const loader = this.world.loader
+    const buffer = loader.get('audio', src)
+    if (buffer) return Promise.resolve(buffer)
+    return loader.load('audio', src)
+  }
+
+  /**
+   * Fire-and-forget sound with its own source, so overlapping calls never cut each other off.
+   * `options` must come from normalizeSoundOptions(). `isDead` stops a sound whose app died while it loaded.
+   */
+  async playSound(src, options, isDead) {
+    // before the first gesture the context is suspended: skip instead of queueing stale sounds
+    if (!this.unlocked) return
+    const release = this.oneShots.acquire()
+    if (!release) {
+      warn('[playSound] too many sounds at once, some were skipped')
+      return
+    }
+    let buffer
+    try {
+      buffer = await this.preload(src)
+    } catch (err) {
+      release()
+      console.error(err)
+      return
+    }
+    if (isDead?.() || this.ctx.state === 'closed') return release()
+    const source = this.ctx.createBufferSource()
+    source.buffer = buffer
+    source.playbackRate.value = options.playbackRate
+    const gain = this.ctx.createGain()
+    gain.gain.value = options.volume
+    source.connect(gain)
+    let panner = null
+    if (options.spatial) {
+      const [x, y, z] = options.position
+      panner = this.ctx.createPanner()
+      panner.panningModel = 'HRTF'
+      panner.distanceModel = 'inverse'
+      panner.refDistance = 1
+      panner.maxDistance = 40
+      panner.rolloffFactor = 3
+      if (panner.positionX) {
+        panner.positionX.value = x
+        panner.positionY.value = y
+        panner.positionZ.value = z
+      } else {
+        panner.setPosition(x, y, z)
+      }
+      gain.connect(panner)
+      panner.connect(this.groupGains[options.group])
+    } else {
+      gain.connect(this.groupGains[options.group])
+    }
+    source.onended = () => {
+      source.onended = null
+      source.disconnect()
+      gain.disconnect()
+      panner?.disconnect()
+      release()
+    }
+    source.start()
   }
 
   setupUnlockListener() {
