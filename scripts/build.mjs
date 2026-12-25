@@ -1,5 +1,6 @@
 import 'dotenv-flow/config'
 import fs from 'fs-extra'
+import { copyDecoders } from './copy-decoders.mjs'
 import path from 'path'
 import { fork, execSync } from 'child_process'
 import * as esbuild from 'esbuild'
@@ -13,6 +14,9 @@ const buildDir = path.join(rootDir, 'build')
 
 // await fs.emptyDir(buildDir)
 await fs.emptyDir(path.join(buildDir, 'public'))
+
+// glTF decoders (KTX2, Draco) for public/decoders: the client loads them page-relative, only when a model needs them
+await copyDecoders(path.join(buildDir, 'public'))
 
 /**
  * Build Client
