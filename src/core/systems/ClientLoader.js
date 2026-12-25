@@ -11,7 +11,23 @@ import { createEmoteFactory } from '../extras/createEmoteFactory'
 import { TextureLoader } from 'three'
 import { formatBytes } from '../extras/formatBytes'
 import { emoteUrls } from '../extras/playerEmotes'
-import Hls from 'hls.js/dist/hls.js'
+
+// hls.js is only downloaded when a world plays an HLS (.m3u8) video
+let hlsPromise = null
+function loadHls(url) {
+  if (!url?.endsWith('.m3u8')) return Promise.resolve(null)
+  if (!hlsPromise) {
+    hlsPromise = import('hls.js/dist/hls.js').then(
+      mod => mod.default,
+      err => {
+        hlsPromise = null // allow a later retry
+        console.error('[video] failed to load hls.js, using native playback', err)
+        return null
+      }
+    )
+  }
+  return hlsPromise
+}
 
 // THREE.Cache.enabled = true
 
@@ -119,11 +135,8 @@ export class ClientLoader extends System {
       return this.promises.get(key)
     }
     if (type === 'video') {
-      const promise = new Promise(resolve => {
-        url = this.world.resolveURL(url)
-        const factory = createVideoFactory(this.world, url)
-        resolve(factory)
-      })
+      url = this.world.resolveURL(url)
+      const promise = loadHls(url).then(Hls => createVideoFactory(this.world, url, Hls))
       this.promises.set(key, promise)
       return promise
     }
@@ -263,10 +276,7 @@ export class ClientLoader extends System {
       })
     }
     if (type === 'video') {
-      promise = new Promise(resolve => {
-        const factory = createVideoFactory(this.world, localUrl)
-        resolve(factory)
-      })
+      promise = loadHls(localUrl).then(Hls => createVideoFactory(this.world, localUrl, Hls))
     }
     if (type === 'texture') {
       promise = this.texLoader.loadAsync(localUrl).then(texture => {
@@ -367,7 +377,7 @@ export class ClientLoader extends System {
   }
 }
 
-function createVideoFactory(world, url) {
+function createVideoFactory(world, url, Hls) {
   const isHLS = url?.endsWith('.m3u8')
   const sources = {}
   let width
@@ -388,7 +398,7 @@ function createVideoFactory(world, url) {
     elem.style.zIndex = '-1000'
     elem.style.pointerEvents = 'none'
     elem.style.overflow = 'hidden'
-    const needsPolyfill = isHLS && !elem.canPlayType('application/vnd.apple.mpegurl') && Hls.isSupported()
+    const needsPolyfill = isHLS && Hls && !elem.canPlayType('application/vnd.apple.mpegurl') && Hls.isSupported()
     if (needsPolyfill) {
       const hls = new Hls()
       hls.loadSource(url)

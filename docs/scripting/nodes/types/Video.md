@@ -10,6 +10,8 @@ A url to a video file, or an asset url from a video prop.
 
 Currently only `mp4` and `m3u8` (HLS streams) are supported.
 
+The HLS player (`hls.js`) is downloaded from the world server the first time a world loads an `m3u8` url, so worlds without HLS do not pay for it. Because of that extra download, the first HLS video in a session can take a moment longer to become ready.
+
 ### `.linked`: Number|String
 
 By default, videos are not linked and each node spawns a new video player with its own state and control.
