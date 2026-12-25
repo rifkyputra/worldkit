@@ -4,6 +4,7 @@ import path from 'path'
 import * as esbuild from 'esbuild'
 import { fileURLToPath } from 'url'
 import { polyfillNode } from 'esbuild-plugin-polyfill-node'
+import { copyDecoders } from './copy-decoders.mjs'
 
 const dev = process.argv.includes('--dev')
 const dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -43,6 +44,8 @@ const buildDirectory = path.join(rootDir, 'build')
     // },
     plugins: [polyfillNode({})],
   })
+  // glTF decoders (KTX2, Draco): serve build/decoders next to the page that embeds world-client.js
+  await copyDecoders(buildDirectory)
   if (dev) {
     await clientCtx.watch()
   } else {

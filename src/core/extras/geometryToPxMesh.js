@@ -1,5 +1,4 @@
-import * as THREE from './three'
-import * as BufferGeometryUtils from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { float32Positions } from './float32Positions'
 
 const cache = new Map() // id -> { id, pmesh, refs }
 
@@ -42,19 +41,10 @@ export function geometryToPxMesh(world, geometry, convex) {
   // console.log('geometry', geometry)
   // console.log('convex', convex)
 
-  let position = geometry.attributes.position
   const index = geometry.index
 
-  if (position.isInterleavedBufferAttribute) {
-    // deinterleave!
-    position = BufferGeometryUtils.deinterleaveAttribute(position)
-    position = new THREE.BufferAttribute(new Float32Array(position.array), position.itemSize, false)
-  }
-
-  // console.log('position', position)
-  // console.log('index', index)
-
-  const positions = position.array
+  // floats for PhysX, also from interleaved or quantized (meshopt) positions
+  const positions = float32Positions(geometry.attributes.position)
   const floatBytes = positions.length * positions.BYTES_PER_ELEMENT
   const pointsPtr = PHYSX._webidl_malloc(floatBytes)
   PHYSX.HEAPF32.set(positions, pointsPtr >> 2)
