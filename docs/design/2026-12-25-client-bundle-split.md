@@ -3,7 +3,7 @@
 Goal: a visitor downloads and parses less JavaScript before the world appears, because voice and HLS video code
 loads only when a world actually uses them.
 
-Status: proposed (PERS-106, parent PERS-103). Branch `perf/client-bundle-split` from `main` @ 4e104e4.
+Status: implemented, in review (PERS-106, parent PERS-103). Branch `perf/client-bundle-split` from `main` @ 4e104e4.
 
 ## Problem
 
@@ -60,7 +60,7 @@ Top 10 modules in the main entry by bytes in output: `src/core/physx-js-webidl.j
    target as a separate `chunk-[hash].js` and imports it with a path relative to the importing file, so it keeps
    working when the world is served under a base path.
 2. Build `particles.js` in its own esbuild context without splitting, so the classic worker stays one file. Both
-   contexts share the same options. The HTML step waits until both have built, and `build/meta.json` holds the
+   contexts share the same options from `scripts/client-options.mjs`, which the bundle test also uses. The HTML step waits until both have built, and `build/meta.json` holds the
    merged metafile as before.
 3. `ClientLiveKit.deserialize()` loads `livekit-client` with `import()` before it creates the room. The module is
    kept on the system and used by `destroy()` and `PlayerVoice`. If the system is destroyed while the import is in
@@ -85,10 +85,11 @@ Top 10 modules in the main entry by bytes in output: `src/core/physx-js-webidl.j
 
 ## Affected parts
 
-`scripts/build.mjs` (client block), `src/core/systems/ClientLiveKit.js`, the hls lines of
-`src/core/systems/ClientLoader.js`, `src/client/components/CurvePreview.js`, `src/core/extras/curveManager.js`,
-the `dependencies` block of `package.json` and `package-lock.json`, `docs/supported-files/` (where HLS video is
-described), a new `tests/client-bundle.test.js`.
+`scripts/build.mjs` (client block), the new `scripts/client-options.mjs`, `src/core/systems/ClientLiveKit.js`,
+the hls import and the two video load branches of `src/core/systems/ClientLoader.js`,
+`src/client/components/CurvePreview.js`, `src/core/extras/curveManager.js`, the `dependencies` block of
+`package.json` and `package-lock.json`, `docs/scripting/nodes/types/Video.md`, a comment in `.env.example`, and
+the new `tests/client-bundle.test.js`.
 
 ## Risks and rollback
 
@@ -108,11 +109,41 @@ described), a new `tests/client-bundle.test.js`.
 - The page and the lazy chunks are served under `/` by the built server.
 - Voice, HLS video and the curve editor behave as before.
 
+## Results
+
+Measured with Node 22.11.0, `npm run build`, gzip level 9, on `main` @ 4e104e4 and on this branch.
+
+| Output | Loaded | Raw before | Raw after | Gzip before | Gzip after |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `index-[hash].js` | at start | 4,851,371 | 3,888,430 | 1,261,522 | 982,744 |
+| `chunk-[hash].js` (Node polyfills shared with the lazy chunks) | at start | | 33,563 | | 11,058 |
+| Total at start (page JS) | | 4,851,371 | 3,921,993 | 1,261,522 | 993,802 |
+| `particles-[hash].js` (worker, byte for byte unchanged) | when particles run | 360,630 | 360,630 | 87,982 | 87,982 |
+| `livekit-client.esm-[hash].js` | when voice is on | in entry | 385,434 | in entry | 101,791 |
+| `hls-[hash].js` | first `.m3u8` video | in entry | 528,432 | in entry | 161,271 |
+| `module-[hash].js` | never in a browser | | 1,713 | | 795 |
+
+The JavaScript a visitor loads before the world starts drops by 929,378 bytes raw (19%) and 267,720 bytes gzip
+(21%). `module-[hash].js` comes from the Node-only branch of the PhysX loader (`src/core/physx-js-webidl.js:100`,
+`await import('module')` inside `if (ENVIRONMENT_IS_NODE)`), so browsers never request it.
+
+Top 10 modules in the start-up JS after the change: `physx-js-webidl.js` 1,142,164, `three.core.js` 359,102,
+`three.module.js` 322,427, `react-dom` client 170,581, `postprocessing` 155,876, `n8ao` 141,602,
+`@pixiv/three-vrm` 140,774, `yoga-layout` wasm 122,670, `lodash` 75,559, `moment` 62,326.
+
+The d3 change saves little, as expected from the tree-shaking note above: d3 code goes from 62,430 to 60,579 bytes
+(`d3-brush` and `d3-zoom` drop out). Its value is that the dependency list now says what the editor uses.
+`lodash` (CommonJS, 75 KB) is pulled in by `curveManager.js` and `AvatarPreview.js`; switching both to `lodash-es`
+is a possible follow-up, not done here.
+
+`build/world-client.js` (unminified library build) keeps its single-file layout. Its code without the inline
+source map goes from 7,391,942 to 7,463,923 bytes raw (1,252,548 to 1,255,872 gzip), because esbuild wraps the
+now lazily evaluated modules in init functions and indents them. It no longer contains `livekit-server-sdk`.
+
 ## Test plan
 
-- `tests/client-bundle.test.js` builds the client entry in memory with esbuild (same options as `build.mjs`,
-  `write: false`) and checks the metafile against the criteria above. If it takes too long it reads
-  `build/meta.json` instead.
+- `tests/client-bundle.test.js` builds both client entries in memory with the shared options (`write: false`,
+  no minify) and checks the metafile against the criteria above. It runs in about one second.
 - `npm test`, `npm run build`, `npm run lint`.
 - Start the built server and `curl` the page, the main entry and each lazy chunk.
 - Not testable on the build machine: voice against a real LiveKit server and HLS playback in a browser. The
