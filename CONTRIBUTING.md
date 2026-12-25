@@ -1,6 +1,6 @@
 # Contributing Guide
 
-Thank you for considering contributing to this project! Below are some guidelines to help you contribute effectively.
+Thank you for considering contributing to worldkit! Below are some guidelines to help you contribute effectively.
 
 ## Getting Started
 
@@ -13,7 +13,7 @@ Click the `Fork` button at the top-right corner of this page to create a copy of
 Clone the repository to your local machine using the following command in the terminal:
 
 ```bash
-git clone https://github.com/hyperfy-xyz/hyperfy.git
+git clone https://github.com/YOUR-USERNAME/worldkit.git
 ```
 
 ### 3. Create a Branch
@@ -61,9 +61,9 @@ Once your changes are in your fork, go to the main page of this repository (the 
 
 Please follow these guidelines for component development:
 
-- **Component Architecture**: Follow Hyperfy's component patterns
+- **Component Architecture**: Follow worldkit's component patterns
 - **State Management**: Use appropriate state handling for components
-- **Event Handling**: Follow Hyperfy's event system conventions
+- **Event Handling**: Follow worldkit's event system conventions
 - **Performance**: Optimize component updates and interactions
 - **Reusability**: Design components to be reusable across different worlds
 - **Documentation**: Provide clear usage examples and props documentation
@@ -72,7 +72,7 @@ Please follow these guidelines for component development:
 
 ```javascript
 /**
- * Interactive component for Hyperfy worlds
+ * Interactive component for worldkit worlds
  * @param {Object} props - Component properties
  * @param {Vector3} props.position - Initial position
  * @param {Function} props.onInteract - Interaction callback
@@ -112,7 +112,7 @@ export default function InteractiveComponent(props) {
 
 ## Reporting Bugs
 
-If you find a bug, please open an [issue](https://github.com/hyperfy-xyz/hyperfy/issues) and provide as much information as possible:
+If you find a bug, please open an [issue](https://github.com/rifkyputra/worldkit/issues) and provide as much information as possible:
 
 - Problem Description: What you expected to happen vs. what actually happened.
 - Steps to Reproduce: Detail the specific steps you took to find the bug.
@@ -120,7 +120,7 @@ If you find a bug, please open an [issue](https://github.com/hyperfy-xyz/hyperfy
 
 ## Suggesting New Features
 
-If you have ideas for new features, open an [issue](https://github.com/hyperfy-xyz/hyperfy/issues) describing your proposal. We’d love to hear your ideas and discuss how we could implement them.
+If you have ideas for new features, open an [issue](https://github.com/rifkyputra/worldkit/issues) describing your proposal. We’d love to hear your ideas and discuss how we could implement them.
 
 ## Acknowledgements
 

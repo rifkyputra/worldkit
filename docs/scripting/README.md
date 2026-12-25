@@ -2,7 +2,7 @@
 
 ## IMPORTANT
 
-As Hyperfy is in alpha, the scripting API is likely to evolve fast with breaking changes.
+As worldkit is in alpha, the scripting API is likely to evolve fast with breaking changes.
 This means your apps can and will break as you upgrade worlds.
 Once scripting is stable we'll move toward a forward compatible model, which will allow apps to be shared/traded with more confidence that they will continue to run correctly.
 
@@ -12,7 +12,7 @@ TODO: explain the app lifecycle across client and server
 
 ## Apps
 
-[Apps](./app/App.md) power Hyperfy's content. You can think of them as a combination of a model and a script. They can talk to eachother, and run both on the client and the server. Apps have a UI to configure [properties](./app/Props.md) in the scripts, and can load additional models inside of them.
+[Apps](./app/App.md) power worldkit's content. You can think of them as a combination of a model and a script. They can talk to eachother, and run both on the client and the server. Apps have a UI to configure [properties](./app/Props.md) in the scripts, and can load additional models inside of them.
 
 ## Nodes
 
@@ -32,7 +32,7 @@ The [Utils](./utils.md) documentation provides a set of miscellaneous globals av
 
 ## Networking
 
-Hyperfy [Networking](./Networking.md) happens inside of Apps, using methods from both the `App` and `World` APIs. You can either send events between the client and server on the same app, or send messages to external apps on the server. 
+In worldkit, [networking](./Networking.md) happens inside of Apps, using methods from both the `App` and `World` APIs. You can either send events between the client and server on the same app, or send messages to external apps on the server. 
 
 ## Globals
 

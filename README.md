@@ -3,51 +3,33 @@
 > A hardened, low-footprint, self-hostable 3D multiplayer world server.
 > **Hard fork of [Hyperfy v2](https://github.com/hyperfy-xyz/hyperfy)** (GPL-3.0). See [FORK_NOTES.md](FORK_NOTES.md) and [docs/design](docs/design/).
 
-This fork keeps Hyperfy's browser client and world model, and focuses on: closing the authorization holes found in upstream v0.16.0, making the heavy subsystems (physics, AI, voice) optional, and staying a generic world server with no application-specific coupling.
+worldkit is a framework for building interactive 3D worlds that you host yourself. It serves a browser client and a real-time multiplayer server, and lets builders place apps (a model plus a script) directly in the world. App scripts run sandboxed on the server and on every client.
 
----
+Compared with upstream v0.16.0, worldkit closes the authorization holes found there, makes the heavy subsystems (physics, AI, voice) optional, and stays a generic world server with no application-specific coupling.
 
-<sub>Original Hyperfy README follows.</sub>
+## Key features
 
-# Hyperfy ⚡️
-
-<div align="center">
-  <img src="overview.png" alt="Hyperfy Ecosystem" width="100%" />
-  <p>
-    <strong>Build, deploy, and experience interactive 3D virtual worlds</strong>
-  </p>
-</div>
-
-## What is Hyperfy?
-
-Hyperfy is an open-source framework for building interactive 3D virtual worlds. It combines a powerful physics engine, networked real-time collaboration, and a component-based application system to create immersive experiences that can be self-hosted or connected to the wider Hyperfy ecosystem.
-
-## 🧬 Key Features
-
-- **Standalone persistent worlds** - Host on your own domain
+- **Standalone persistent worlds** - Host on your own domain, or under a path of an existing site
 - **Realtime content creation** - Build directly in-world
-- **Interactive app system** - Create dynamic applications with JavaScript
-- **Portable avatars** - Connect via Hyperfy for consistent identity
-- **Physics-based interactions** - Built on PhysX for realistic simulation
+- **Interactive app system** - Create dynamic applications with JavaScript, sandboxed with SES
+- **Physics-based interactions** - Built on PhysX, optional per world
 - **WebXR support** - Experience worlds in VR
-- **Extensible architecture** - Highly customizable for various use cases
+- **Secure by default** - The server owns permissions, uploads and player state
 
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/hyperfy-xyz/hyperfy)
-
-## 🚀 Quick Start
+## Quick start
 
 ### Prerequisites
 
-- Node.js 22.11.0+ (via [nvm](https://github.com/nvm-sh/nvm) or direct install)
+- Node.js 22.11.0 (via [nvm](https://github.com/nvm-sh/nvm) or direct install)
 
 ### Installation
 
 ```bash
 # Clone the repository
-git clone https://github.com/hyperfy-xyz/hyperfy.git my-world
+git clone https://github.com/rifkyputra/worldkit.git my-world
 cd my-world
 
-# Copy example environment settings
+# Copy example environment settings, then set JWT_SECRET and ADMIN_CODE in .env
 cp .env.example .env
 
 # Install dependencies
@@ -57,27 +39,27 @@ npm install
 npm run dev
 ```
 
-### Docker Deployment
+### Docker deployment
 
 For containerized deployment, check [DOCKER.md](DOCKER.md) for detailed instructions.
 
-## 🧩 Use Cases
+## Use cases
 
-- **Virtual Events & Conferences** - Host live gatherings with spatial audio
-- **Interactive Showrooms** - Create product displays and demos
-- **Social Spaces** - Build community hubs for collaboration
-- **Gaming Environments** - Design immersive game worlds
-- **Educational Experiences** - Develop interactive learning spaces
-- **Creative Showcases** - Display 3D art and interactive installations
+- **Virtual events and conferences** - Host live gatherings with spatial audio
+- **Interactive showrooms** - Create product displays and demos
+- **Social spaces** - Build community hubs for collaboration
+- **Gaming environments** - Design multiplayer game worlds
+- **Educational experiences** - Develop interactive learning spaces
+- **Creative showcases** - Display 3D art and interactive installations
 
-## 📚 Documentation & Resources
+## Documentation
 
-- **[Community Documentation](https://docs.hyperfy.xyz)** - Comprehensive guides and reference
-- **[Website](https://hyperfy.io/)** - Official Hyperfy website
-- **[Sandbox](https://play.hyperfy.xyz/)** - Try Hyperfy in your browser
-- **[Twitter/X](https://x.com/hyperfy_io)** - Latest updates and announcements
+- [docs/](docs/README.md) - Assets, supported files and the app scripting API
+- [docs/scripting/](docs/scripting/README.md) - Scripting reference for app authors
+- [docs/design/](docs/design/) - Design docs for every change since the fork
+- [CHANGELOG.md](CHANGELOG.md) - Version history
 
-## 📏 Project Structure
+## Project structure
 
 ```
 docs/              - Documentation and references
@@ -85,12 +67,13 @@ src/
   client/          - Client-side code and components
   core/            - Core systems (physics, networking, entities)
   server/          - Server implementation
+tests/             - Unit tests (node:test) and the browser smoke test
 CHANGELOG.md       - Version history and changes
 ```
 
-## 🛠️ Development
+## Development
 
-### Key Commands
+### Key commands
 
 ```bash
 # Development mode
@@ -100,8 +83,8 @@ npm run dev
 npm run build
 npm start
 
-# Clean orphaned assets (experimental)
-npm run world:clean
+# Unit tests
+npm test
 
 # World spawn and settings without the browser (stop the server first)
 npm run world:config -- get
@@ -119,7 +102,7 @@ npm run lint
 npm run lint:fix
 ```
 
-## 🖊️ Contributing
+## Contributing
 
 Contributions are welcome! Please check out our [contributing guidelines](CONTRIBUTING.md) and [code of conduct](CODE_OF_CONDUCT.md) before getting started.
 
@@ -129,8 +112,10 @@ Contributions are welcome! Please check out our [contributing guidelines](CONTRI
 4. Push to the branch: `git push origin feature/amazing-feature`
 5. Open a pull request
 
-## 🌱 Project Status
+## Project status
 
-This project is still in alpha as we transition all of our [reference platform](https://github.com/hyperfy-xyz/hyperfy-ref) code into fully self hostable worlds.
-Most features are already here in this repo but still need to be connected up to work with self hosting in mind.
-Note that APIs are highly likely to change during this time.
+worldkit is in alpha. APIs, including the scripting API, may still change between minor versions. See [CHANGELOG.md](CHANGELOG.md) before you upgrade a world.
+
+## License
+
+GPL-3.0-only, inherited from upstream. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
