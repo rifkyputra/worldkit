@@ -1,6 +1,6 @@
 ## Description
 
-Please include a summary of the changes and which component(s) are affected. Explain how your changes improve or modify the component's functionality within the Hyperfy ecosystem.
+Please include a summary of the changes and which component(s) are affected. Explain how your changes improve or modify the component's functionality within worldkit.
 
 Fixes # (issue)
 
@@ -19,19 +19,19 @@ Please delete options that are not relevant.
 Please describe your tests:
 
 - [ ] Component functionality tests
-- [ ] Integration tests with other Hyperfy components
+- [ ] Integration tests with other worldkit components
 - [ ] World integration testing
 - [ ] Cross-browser testing
 
 **Test Configuration**:
-* Hyperfy Version:
+* worldkit version:
 * Test world setup:
 * Browser(s):
 * Node.js version:
 
 ## Checklist:
 
-- [ ] My code follows Hyperfy's component architecture
+- [ ] My code follows worldkit's component architecture
 - [ ] I have performed a self-review
 - [ ] I have documented the component's usage
 - [ ] I have tested the component in multiple scenarios

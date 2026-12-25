@@ -13,6 +13,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+## [v0.17.0]
+
+First worldkit release, a hard fork of Hyperfy v2 at v0.16.0. See FORK_NOTES.md.
+
+### Added
+- server: `SCENE_HYP` installs the `$scene` app from a `.hyp` file when its content changes (#2)
+- apps: `material.name` on the material proxy (#4)
+- core: `npm run world:config` CLI to read and set spawn and settings without the browser (#5)
+- core: `toneMapping` world setting (`aces`, `agx`, `neutral`, `none`) (#6)
+- apps: `applyEffect({ exit })` for leaving an anchor (#7)
+- apps: one-shot sounds with `world.playSound`, `world.preloadSound`, `audio.onEnd` and `audio.fade` (#8)
+- apps: server-owned player health and effects, `death` event, `respawn`, speed and jump (#9)
+- apps: gamepad input, action mapping and app touch buttons (#10)
+
+### Changed
+- package: renamed from `hyperfy` to `worldkit`, version line restarts after the fork point at 0.17.0
+- core: security hardening (server-side entity and upload authorization, safe defaults, rate limits) and `PHYSICS=off` to skip the physics step (#1)
+
+### Fixed
+- core: early teleport crash, absolute `WORLD` path and a settings key allowlist (#3)
+- client: built-in files load page-relative, so a world served under a path works
+
 ## [v0.16.0]
 
 ### Added

@@ -1,6 +1,6 @@
 ---
 name: Bug Report
-about: Report an issue related to a Hyperfy component
+about: Report an issue related to a worldkit component
 title: ''
 labels: 'bug'
 assignees: ''
@@ -23,7 +23,7 @@ A clear description of what you expected to happen.
 If applicable, add screenshots or videos to help explain your problem.
 
 **Environment:**
- - Hyperfy Version: [e.g. 2.0.0]
+ - worldkit version: [e.g. 0.17.0]
  - Browser: [e.g. Chrome, Firefox]
  - OS: [e.g. Windows, macOS]
  - Node.js Version: [e.g. 22.x]
