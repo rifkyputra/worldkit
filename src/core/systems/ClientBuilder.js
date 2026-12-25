@@ -1149,7 +1149,7 @@ export class ClientBuilder extends System {
     } catch (err) {
       console.error('failed to upload .hyp assets')
       console.error(err)
-      app.destroy()
+      app.destroy(true)
     }
   }
 
@@ -1199,8 +1199,13 @@ export class ClientBuilder extends System {
       state: {},
     }
     const app = this.world.entities.add(data, true)
-    // upload the glb
-    await this.world.network.upload(file)
+    // upload the glb (a refused upload shows the server's message to the builder and removes the app)
+    try {
+      await this.world.network.upload(file)
+    } catch (err) {
+      console.error(err)
+      return app.destroy(true)
+    }
     // mark as uploaded so other clients can load it in
     app.onUploaded()
   }
@@ -1259,8 +1264,13 @@ export class ClientBuilder extends System {
           state: {},
         }
         const app = this.world.entities.add(data, true)
-        // upload the glb
-        await this.world.network.upload(file)
+        // upload the vrm (a refused upload shows the server's message to the builder and removes the app)
+        try {
+          await this.world.network.upload(file)
+        } catch (err) {
+          console.error(err)
+          return app.destroy(true)
+        }
         // mark as uploaded so other clients can load it in
         app.onUploaded()
       },

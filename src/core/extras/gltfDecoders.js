@@ -1,5 +1,5 @@
 /**
- * Decoder files for compressed glTF (KTX2 textures and Draco geometry).
+ * Decoder files for compressed glTF (KTX2 textures). Draco is not supported (see draco.js).
  *
  * The build copies them from three's examples into `decoders/` next to the client page, and the client loads them
  * page-relative, so a world served under a path (for example `/lounge/`) finds them too. Meshopt needs no files: its
@@ -14,11 +14,5 @@ export const DECODERS = {
     path: `./${DECODERS_DIR}/basis/`,
     from: 'basis',
     files: ['basis_transcoder.js', 'basis_transcoder.wasm'],
-  },
-  draco: {
-    // DRACOLoader.setDecoderPath(); the glTF-only build, wasm variant (every WebGL browser has WebAssembly)
-    path: `./${DECODERS_DIR}/draco/`,
-    from: 'draco/gltf',
-    files: ['draco_wasm_wrapper.js', 'draco_decoder.wasm'],
   },
 }

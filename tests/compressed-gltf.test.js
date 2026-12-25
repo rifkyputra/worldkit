@@ -5,7 +5,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as THREE from 'three'
-import { createServerGLTFLoader, parseGLB, DRACO_SERVER_ERROR } from '../src/core/libs/gltfloader/serverGLTF.js'
+import { createServerGLTFLoader, parseGLB } from '../src/core/libs/gltfloader/serverGLTF.js'
+import { DRACO_UNSUPPORTED } from '../src/core/extras/draco.js'
 import { float32Positions } from '../src/core/extras/float32Positions.js'
 import { DECODERS, DECODERS_DIR } from '../src/core/extras/gltfDecoders.js'
 import { copyDecoders } from '../scripts/copy-decoders.mjs'
@@ -48,11 +49,11 @@ test('server: colliders get the dequantized size of a meshopt mesh', async () =>
   assert.ok(Math.abs(Math.max(...xs) - 0.5) < 1e-3, `max x ${Math.max(...xs)}`)
 })
 
-test('server: a Draco model rejects with a clear message instead of hanging', async () => {
+test('server: a stored Draco model rejects with the convert message instead of hanging', async () => {
   const load = parseGLB(createServerGLTFLoader(), readGLB('tests/fixtures/draco-cube.glb'), 'asset://draco-cube.glb')
   await assert.rejects(load, err => {
     assert.ok(err.message.startsWith('Could not load asset://draco-cube.glb: '), err.message)
-    assert.ok(err.message.includes(DRACO_SERVER_ERROR), err.message)
+    assert.ok(err.message.includes(DRACO_UNSUPPORTED), err.message)
     return true
   })
 })
@@ -87,6 +88,10 @@ test('float32Positions: interleaved positions are packed', () => {
   const buffer = new THREE.InterleavedBuffer(new Float32Array([1, 2, 3, 9, 4, 5, 6, 9]), 4)
   const attr = new THREE.InterleavedBufferAttribute(buffer, 3, 0)
   assert.deepEqual(Array.from(float32Positions(attr)), [1, 2, 3, 4, 5, 6])
+})
+
+test('decoders: only KTX2 (basis) is shipped, there is no Draco decoder', () => {
+  assert.deepEqual(Object.keys(DECODERS), ['basis'])
 })
 
 test('decoders: paths are page-relative and match the copied folders', () => {

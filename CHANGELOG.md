@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Changed
+- models: Draco-compressed glTF is refused at upload with a message that names the convert command; meshopt is the one supported geometry compression
 
 ### Fixed
 

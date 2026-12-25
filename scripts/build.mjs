@@ -15,7 +15,7 @@ const buildDir = path.join(rootDir, 'build')
 // await fs.emptyDir(buildDir)
 await fs.emptyDir(path.join(buildDir, 'public'))
 
-// glTF decoders (KTX2, Draco) for public/decoders: the client loads them page-relative, only when a model needs them
+// glTF decoders (KTX2) for public/decoders: the client loads them page-relative, only when a model needs them
 await copyDecoders(path.join(buildDir, 'public'))
 
 /**

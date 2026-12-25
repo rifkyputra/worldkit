@@ -15,6 +15,7 @@ import { createServerWorld } from '../core/createServerWorld'
 import { loadConfig, resolveWorldDir } from './config'
 import { readJWT } from '../core/utils-server'
 import { Ranks } from '../core/extras/ranks'
+import { declaresDraco, DRACO_UNSUPPORTED } from '../core/extras/draco'
 import { getDB } from './db'
 import { Storage } from './Storage'
 import { assets } from './assets'
@@ -148,6 +149,8 @@ fastify.get('/env.js', async (req, reply) => {
   reply.type('application/javascript').send(envsCode)
 })
 
+const MODEL_EXTS = new Set(['glb', 'gltf', 'vrm'])
+
 fastify.post('/api/upload', async (req, reply) => {
   // Must be an authenticated user. Upstream accepted uploads from anyone.
   const user = await resolveUser(req)
@@ -179,6 +182,10 @@ fastify.post('/api/upload', async (req, reply) => {
     return reply.code(413).send({ error: `file too large (> ${config.maxUploadSizeMb}mb)` })
   }
   const buffer = Buffer.concat(chunks)
+  // Draco is not supported (meshopt is): refuse it here instead of storing a model that cannot load.
+  if (MODEL_EXTS.has(ext) && declaresDraco(buffer)) {
+    return reply.code(415).send({ error: DRACO_UNSUPPORTED })
+  }
   const file = new File([buffer], mp.filename, {
     type: mp.mimetype || 'application/octet-stream',
   })
