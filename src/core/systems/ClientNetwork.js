@@ -6,6 +6,9 @@ import { uuid } from '../utils'
 import { hashFile } from '../utils-client'
 import { System } from './System'
 
+// refused uploads of these are shown to the builder (see upload)
+const MODEL_EXTS = ['glb', 'gltf', 'vrm']
+
 /**
  * Client Network System
  *
@@ -52,10 +55,10 @@ export class ClientNetwork extends System {
   }
 
   async upload(file) {
+    const ext = file.name.split('.').pop().toLowerCase()
     {
       // first check if we even need to upload it
       const hash = await hashFile(file)
-      const ext = file.name.split('.').pop().toLowerCase()
       const filename = `${hash}.${ext}`
       const url = `${this.apiUrl}/upload-check?filename=${filename}`
       const resp = await fetch(url)
@@ -67,11 +70,19 @@ export class ClientNetwork extends System {
     form.append('file', file)
     const url = `${this.apiUrl}/upload`
     const authToken = storage.get('authToken')
-    await fetch(url, {
+    const resp = await fetch(url, {
       method: 'POST',
       body: form,
       headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
     })
+    // A refused model (for example a Draco one) is shown to the builder, and the caller stops instead of telling
+    // other clients about a model the server does not have. Other refused files stay silent for now.
+    if (!resp.ok && MODEL_EXTS.includes(ext)) {
+      const data = await resp.json().catch(() => null)
+      const message = data?.error || `Upload failed (${resp.status})`
+      this.world.chat.add({ id: uuid(), from: null, fromId: null, body: message, createdAt: moment().toISOString() })
+      throw new Error(message)
+    }
   }
 
   enqueue(method, data) {
