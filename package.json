@@ -1,18 +1,21 @@
 {
-  "name": "hyperfy",
-  "version": "0.16.0",
+  "name": "worldkit",
+  "version": "0.17.0",
+  "description": "A self-hostable 3D multiplayer world server with sandboxed app scripts.",
   "type": "module",
   "main": "index.js",
-  "homepage": "https://github.com/hyperfy-xyz/hyperfy#readme",
+  "homepage": "https://github.com/rifkyputra/worldkit#readme",
   "bugs": {
-    "url": "https://github.com/hyperfy-xyz/hyperfy/issues"
+    "url": "https://github.com/rifkyputra/worldkit/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rifkyputra/worldkit.git"
   },
   "keywords": [
-    "hyperfy",
     "3d",
     "components",
     "virtual-worlds",
-    "metaverse",
     "three.js",
     "webgl",
     "real-time"
