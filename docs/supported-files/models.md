@@ -34,14 +34,36 @@ Upload compressed models as ordinary `.glb` files. worldkit loads these glTF com
 | --- | --- | --- | --- |
 | `EXT_meshopt_compression` with `KHR_mesh_quantization` (meshopt) | geometry, morph targets, animation | yes | yes, colliders build from it |
 | `KHR_texture_basisu` (KTX2, Basis Universal) | textures, in the download and in GPU memory | yes | ignored, the server never draws textures |
-| `KHR_draco_mesh_compression` (Draco) | geometry | yes | no |
 
-Meshopt is the recommended geometry format. The server cannot decode Draco, so on the server a Draco model fails to load
-like a broken file: the server logs `Draco-compressed geometry cannot be decoded on the server`, the app has no
-server colliders and its script does not run on the server, while visitors still see the model. Use meshopt instead.
+Meshopt is the one supported geometry compression, because it works in the browser and on the server, where
+colliders and app scripts need the geometry.
 
-The decoders are served by the world server itself from `decoders/` next to the world page, and a browser only
-downloads the KTX2 or Draco decoder when a model in the world uses it. The meshopt decoder is part of the client.
+### Draco is refused
+
+Draco geometry compression (`KHR_draco_mesh_compression`) is not supported. When you upload a `.glb`, `.gltf` or
+`.vrm` that uses Draco, the world refuses it and shows this message in chat:
+
+```
+Draco-compressed models are not supported. Convert the model to meshopt with: npx @gltf-transform/cli meshopt in.glb out.glb
+```
+
+Convert the file with that command (glTF Transform reads Draco and writes meshopt) and upload `out.glb`:
+
+```bash
+npx @gltf-transform/cli meshopt model-draco.glb model.glb
+```
+
+From Blender, export again with the glTF exporter's **Data > Compression** option turned off, then run the same
+`meshopt` command on the export (see [Optimizing models](#optimizing-models)).
+
+A `.vrm` avatar cannot go through glTF Transform, because it drops the VRM data. Export it again from your VRM tool
+with Draco turned off.
+
+A Draco model that a world stored before this change shows the crash block, and the server and browser consoles log
+the same message. Replace it with a converted model.
+
+The KTX2 decoder is served by the world server itself from `decoders/` next to the world page, and a browser only
+downloads it when a model in the world uses KTX2. The meshopt decoder is part of the client.
 
 ## Optimizing models
 
