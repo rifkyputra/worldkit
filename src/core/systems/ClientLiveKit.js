@@ -1,18 +1,25 @@
-import { Participant, ParticipantEvent, Room, RoomEvent, ScreenSharePresets, Track } from 'livekit-client'
 import * as THREE from '../extras/three'
 
 import { System } from './System'
 import { isBoolean } from 'lodash-es'
-import { TrackSource } from 'livekit-server-sdk'
 
 const v1 = new THREE.Vector3()
 const v2 = new THREE.Vector3()
 const q1 = new THREE.Quaternion()
 
+// livekit-client is only downloaded when the server enables voice for this world
+let livekitPromise = null
+function loadLiveKit() {
+  if (!livekitPromise) livekitPromise = import('livekit-client')
+  return livekitPromise
+}
+
 export class ClientLiveKit extends System {
   constructor(world) {
     super(world)
+    this.lk = null // livekit-client module, loaded on demand
     this.room = null
+    this.destroyed = false
     this.status = {
       available: false,
       connected: false,
@@ -55,6 +62,19 @@ export class ClientLiveKit extends System {
     this.status.muted = opts.muted.has(this.world.network.id)
     this.levels = opts.levels
     this.muted = opts.muted
+    let lk
+    try {
+      lk = await loadLiveKit()
+    } catch (err) {
+      livekitPromise = null // allow a later retry
+      console.error('[livekit] failed to load voice client', err)
+      this.status.available = false
+      this.emit('status', this.status)
+      return
+    }
+    if (this.destroyed) return
+    this.lk = lk
+    const { Room, RoomEvent, ParticipantEvent, ScreenSharePresets } = lk
     this.room = new Room({
       webAudioMix: {
         audioContext: this.world.audio.ctx,
@@ -202,7 +222,7 @@ export class ClientLiveKit extends System {
     if (track.source === 'microphone') {
       const level = this.levels[playerId] || this.defaultLevel
       const muted = this.muted.has(playerId)
-      const voice = new PlayerVoice(world, player, level, muted, track, participant)
+      const voice = new PlayerVoice(world, player, level, muted, track, participant, this.lk.ParticipantEvent)
       this.voices.set(playerId, voice)
     }
     if (track.source === 'screen_share') {
@@ -264,6 +284,7 @@ export class ClientLiveKit extends System {
   }
 
   destroy() {
+    this.destroyed = true
     this.voices.forEach(voice => {
       voice.destroy()
     })
@@ -274,6 +295,7 @@ export class ClientLiveKit extends System {
     this.screens = []
     this.screenNodes.clear()
     if (this.room) {
+      const { RoomEvent, ParticipantEvent } = this.lk
       this.room.off(RoomEvent.TrackMuted, this.onTrackMuted)
       this.room.off(RoomEvent.TrackUnmuted, this.onTrackUnmuted)
       this.room.off(RoomEvent.LocalTrackPublished, this.onLocalTrackPublished)
@@ -289,7 +311,7 @@ export class ClientLiveKit extends System {
 }
 
 class PlayerVoice {
-  constructor(world, player, level, muted, track, participant) {
+  constructor(world, player, level, muted, track, participant, ParticipantEvent) {
     this.world = world
     this.player = player
     this.level = level
