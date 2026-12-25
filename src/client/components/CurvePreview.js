@@ -1,6 +1,10 @@
 import { useEffect, useRef } from 'react'
 import { css } from '@firebolt-dev/css'
-import * as d3 from 'd3'
+import { scaleLinear } from 'd3-scale'
+import { line as d3line } from 'd3-shape'
+import { ticks } from 'd3-array'
+import { create } from 'd3-selection'
+import 'd3-transition' // adds selection.transition()
 
 export function CurvePreview({ curve, yMin = 0, yMax = 1 }) {
   const elemRef = useRef()
@@ -8,11 +12,10 @@ export function CurvePreview({ curve, yMin = 0, yMax = 1 }) {
     const elem = elemRef.current
     const width = elem.offsetWidth
     const height = elem.offsetHeight
-    const x = d3.scaleLinear().domain([0, 1]).range([0, width])
-    const y = d3.scaleLinear().domain([yMax, yMin]).range([0, height])
-    const line = d3.line()
-    const svg = d3
-      .create('svg')
+    const x = scaleLinear().domain([0, 1]).range([0, width])
+    const y = scaleLinear().domain([yMax, yMin]).range([0, height])
+    const line = d3line()
+    const svg = create('svg')
       .attr('cursor', 'pointer')
       .attr('viewBox', [0, 0, width, height])
       .style('max-width', `${width}px`)
@@ -32,7 +35,7 @@ export function CurvePreview({ curve, yMin = 0, yMax = 1 }) {
       .attr('stroke-linecap', 'round')
       .transition()
       .duration(0)
-      .attr('d', e => line(d3.ticks(0, 1, width).map(t => [x(t), y(e(t))])))
+      .attr('d', e => line(ticks(0, 1, width).map(t => [x(t), y(e(t))])))
     const node = svg.node()
     elem.appendChild(node)
     return () => {
