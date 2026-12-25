@@ -11,6 +11,7 @@ import { getRef } from '../nodes/Node'
 import { Layers } from '../extras/Layers'
 import { createPlayerProxy } from '../extras/createPlayerProxy'
 import { serializeError } from '../extras/serializeError'
+import { CLIENT_FRAME_BUDGET, FrameBudget, SERVER_FRAME_BUDGET } from '../extras/FrameBudget'
 
 const hotEventNames = ['fixedUpdate', 'update', 'animate', 'lateUpdate']
 
@@ -48,6 +49,7 @@ export class App extends Entity {
     this.hitResultsPool = []
     this.hitResults = []
     this.deadHook = { dead: false }
+    this.frameBudget = new FrameBudget(world.network?.isServer ? SERVER_FRAME_BUDGET : CLIENT_FRAME_BUDGET)
     this.build()
   }
 
@@ -112,6 +114,8 @@ export class App extends Entity {
     if (this.n !== n) return
     // unbuild any previous version
     this.unbuild()
+    // a (re)started app starts with an empty frame budget window
+    this.frameBudget.reset()
     // mode
     this.mode = Modes.ACTIVE
     if (this.data.mover) this.mode = Modes.MOVING
@@ -209,6 +213,7 @@ export class App extends Entity {
   fixedUpdate(delta) {
     // script fixedUpdate()
     if (this.script) {
+      const start = performance.now()
       try {
         this.emit('fixedUpdate', delta)
       } catch (err) {
@@ -218,6 +223,7 @@ export class App extends Entity {
         this.crash()
         return
       }
+      this.frameBudget.add(performance.now() - start)
     }
   }
 
@@ -230,6 +236,7 @@ export class App extends Entity {
     }
     // script update/animate
     if (this.script) {
+      const start = performance.now()
       try {
         // update
         this.emit('update', delta)
@@ -246,11 +253,13 @@ export class App extends Entity {
         this.crash()
         return
       }
+      this.frameBudget.add(performance.now() - start)
     }
   }
 
   lateUpdate(delta) {
     if (this.script) {
+      const start = performance.now()
       try {
         this.emit('lateUpdate', delta)
       } catch (err) {
@@ -260,7 +269,20 @@ export class App extends Entity {
         this.crash()
         return
       }
+      this.frameBudget.add(performance.now() - start)
+      // lateUpdate is the last hook of the tick, so the frame ends here
+      if (this.frameBudget.endFrame()) this.overBudget()
     }
+  }
+
+  overBudget() {
+    const budget = this.frameBudget
+    const name = this.blueprint?.name || this.data.blueprint
+    const message = `script over frame budget: app "${name}" (${this.data.id}) averaged ${budget.average.toFixed(1)} ms per frame over the last ${budget.windowFrames} frames (budget ${budget.budgetMs} ms), stopped`
+    this.scriptError = { name: 'FrameBudgetError', message }
+    console.error(message)
+    budget.reset()
+    this.crash()
   }
 
   onUploaded() {

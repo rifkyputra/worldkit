@@ -34,6 +34,10 @@ The [Utils](./utils.md) documentation provides a set of miscellaneous globals av
 
 In worldkit, [networking](./Networking.md) happens inside of Apps, using methods from both the `App` and `World` APIs. You can either send events between the client and server on the same app, or send messages to external apps on the server. 
 
+## Performance
+
+Each app's per-frame callbacks share a [frame budget](./Performance.md). An app that stays over it is stopped like a crashed app.
+
 ## Globals
 
 - [app](./app/App.md)
