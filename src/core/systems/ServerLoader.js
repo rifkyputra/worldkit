@@ -1,8 +1,7 @@
 import fs from 'fs-extra'
 import path from 'path'
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js'
-// import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { GLTFLoader } from '../libs/gltfloader/GLTFLoader.js'
+import { createServerGLTFLoader, parseGLB } from '../libs/gltfloader/serverGLTF.js'
 // import { VRMLoaderPlugin } from '@pixiv/three-vrm'
 
 import { System } from './System'
@@ -24,16 +23,10 @@ export class ServerLoader extends System {
     this.promises = new Map()
     this.results = new Map()
     this.rgbeLoader = new RGBELoader()
-    this.gltfLoader = new GLTFLoader()
+    // vendored GLTFLoader with meshopt, plus KTX2 and Draco stand-ins (see serverGLTF.js)
+    this.gltfLoader = createServerGLTFLoader()
     this.preloadItems = []
     // this.gltfLoader.register(parser => new VRMLoaderPlugin(parser))
-
-    // mock globals to allow gltf loader to work in nodejs
-    globalThis.self = { URL }
-    globalThis.window = {}
-    globalThis.document = {
-      createElementNS: () => ({ style: {} }),
-    }
   }
 
   start() {
@@ -88,6 +81,7 @@ export class ServerLoader extends System {
 
   load(type, url) {
     const key = `${type}/${url}`
+    const assetUrl = url
     if (this.promises.has(key)) {
       return this.promises.get(key)
     }
@@ -109,16 +103,15 @@ export class ServerLoader extends System {
       promise = new Promise(async (resolve, reject) => {
         try {
           const arrayBuffer = await this.fetchArrayBuffer(url)
-          this.gltfLoader.parse(arrayBuffer, '', glb => {
-            const node = glbToNodes(glb, this.world)
-            const model = {
-              toNodes() {
-                return node.clone(true)
-              },
-            }
-            this.results.set(key, model)
-            resolve(model)
-          })
+          const glb = await parseGLB(this.gltfLoader, arrayBuffer, assetUrl)
+          const node = glbToNodes(glb, this.world)
+          const model = {
+            toNodes() {
+              return node.clone(true)
+            },
+          }
+          this.results.set(key, model)
+          resolve(model)
         } catch (err) {
           reject(err)
         }
@@ -128,16 +121,15 @@ export class ServerLoader extends System {
       promise = new Promise(async (resolve, reject) => {
         try {
           const arrayBuffer = await this.fetchArrayBuffer(url)
-          this.gltfLoader.parse(arrayBuffer, '', glb => {
-            const factory = createEmoteFactory(glb, url)
-            const emote = {
-              toClip(options) {
-                return factory.toClip(options)
-              },
-            }
-            this.results.set(key, emote)
-            resolve(emote)
-          })
+          const glb = await parseGLB(this.gltfLoader, arrayBuffer, assetUrl)
+          const factory = createEmoteFactory(glb, url)
+          const emote = {
+            toClip(options) {
+              return factory.toClip(options)
+            },
+          }
+          this.results.set(key, emote)
+          resolve(emote)
         } catch (err) {
           reject(err)
         }
