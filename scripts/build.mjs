@@ -4,7 +4,7 @@ import path from 'path'
 import { fork, execSync } from 'child_process'
 import * as esbuild from 'esbuild'
 import { fileURLToPath } from 'url'
-import { polyfillNode } from 'esbuild-plugin-polyfill-node'
+import { pageBuildOptions, particlesBuildOptions } from './client-options.mjs'
 
 const dev = process.argv.includes('--dev')
 const dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -24,67 +24,56 @@ const clientHtmlSrc = path.join(rootDir, 'src/client/public/index.html')
 const clientHtmlDest = path.join(rootDir, 'build/public/index.html')
 
 {
-  const clientCtx = await esbuild.context({
-    entryPoints: ['src/client/index.js', 'src/client/particles.js'],
-    entryNames: '/[name]-[hash]',
-    outdir: clientBuildDir,
-    platform: 'browser',
-    format: 'esm',
-    bundle: true,
-    treeShaking: true,
-    minify: !dev,
-    sourcemap: true,
-    metafile: true,
-    jsx: 'automatic',
-    jsxImportSource: '@firebolt-dev/jsx',
-    define: {
-      'process.env.NODE_ENV': dev ? '"development"' : '"production"',
-    },
-    loader: {
-      '.js': 'jsx',
-    },
-    alias: {
-      react: 'react', // always use our own local react (jsx)
-    },
-    plugins: [
-      polyfillNode({}),
-      {
-        name: 'client-finalize-plugin',
-        setup(build) {
-          build.onEnd(async result => {
-            // copy over public files
-            await fs.copy(clientPublicDir, clientBuildDir)
-            // copy physx wasm to public
-            const physxWasmSrc = path.join(rootDir, 'src/core/physx-js-webidl.wasm')
-            const physxWasmDest = path.join(rootDir, 'build/public/physx-js-webidl.wasm')
-            await fs.copy(physxWasmSrc, physxWasmDest)
-            // find js output files
-            const metafile = result.metafile
-            const outputFiles = Object.keys(metafile.outputs)
-            const jsPath = outputFiles
-              .find(file => file.includes('/index-') && file.endsWith('.js'))
-              .split('build/public/')[1]
-            const particlesPath = outputFiles
-              .find(file => file.includes('/particles-') && file.endsWith('.js'))
-              .split('build/public/')[1]
-            // inject into html and copy over
-            let htmlContent = await fs.readFile(clientHtmlSrc, 'utf-8')
-            htmlContent = htmlContent.replace('{jsPath}', `./${jsPath}`)
-            htmlContent = htmlContent.replace('{particlesPath}', `./${particlesPath}`)
-            htmlContent = htmlContent.replaceAll('{buildId}', Date.now())
-            await fs.writeFile(clientHtmlDest, htmlContent)
-          })
-        },
-      },
-    ],
-  })
-  if (dev) {
-    await clientCtx.watch()
-  } else {
-    await clientCtx.rebuild()
+  // latest metafile of each context, the html is written once both exist
+  const metafiles = {}
+  const finalize = async () => {
+    if (!metafiles.page || !metafiles.particles) return
+    // copy over public files
+    await fs.copy(clientPublicDir, clientBuildDir)
+    // copy physx wasm to public
+    const physxWasmSrc = path.join(rootDir, 'src/core/physx-js-webidl.wasm')
+    const physxWasmDest = path.join(rootDir, 'build/public/physx-js-webidl.wasm')
+    await fs.copy(physxWasmSrc, physxWasmDest)
+    // find js output files
+    const jsPath = Object.keys(metafiles.page.outputs)
+      .find(file => file.includes('/index-') && file.endsWith('.js'))
+      .split('build/public/')[1]
+    const particlesPath = Object.keys(metafiles.particles.outputs)
+      .find(file => file.includes('/particles-') && file.endsWith('.js'))
+      .split('build/public/')[1]
+    // inject into html and copy over
+    let htmlContent = await fs.readFile(clientHtmlSrc, 'utf-8')
+    htmlContent = htmlContent.replace('{jsPath}', `./${jsPath}`)
+    htmlContent = htmlContent.replace('{particlesPath}', `./${particlesPath}`)
+    htmlContent = htmlContent.replaceAll('{buildId}', Date.now())
+    await fs.writeFile(clientHtmlDest, htmlContent)
+    // merged metafile for bundle analysis
+    const metafile = {
+      inputs: { ...metafiles.page.inputs, ...metafiles.particles.inputs },
+      outputs: { ...metafiles.page.outputs, ...metafiles.particles.outputs },
+    }
+    await fs.writeFile(path.join(buildDir, 'meta.json'), JSON.stringify(metafile, null, 2))
   }
-  const buildResult = await clientCtx.rebuild()
-  fs.writeFileSync(path.join(buildDir, 'meta.json'), JSON.stringify(buildResult.metafile, null, 2))
+  const onBuilt = name => ({
+    name: `client-finalize-${name}`,
+    setup(build) {
+      build.onEnd(async result => {
+        if (!result.metafile) return
+        metafiles[name] = result.metafile
+        await finalize()
+      })
+    },
+  })
+  const pageCtx = await esbuild.context(pageBuildOptions({ dev, outdir: clientBuildDir, plugins: [onBuilt('page')] }))
+  const particlesCtx = await esbuild.context(
+    particlesBuildOptions({ dev, outdir: clientBuildDir, plugins: [onBuilt('particles')] })
+  )
+  if (dev) {
+    await Promise.all([pageCtx.watch(), particlesCtx.watch()])
+  } else {
+    await Promise.all([pageCtx.rebuild(), particlesCtx.rebuild()])
+    await Promise.all([pageCtx.dispose(), particlesCtx.dispose()])
+  }
 }
 
 /**
