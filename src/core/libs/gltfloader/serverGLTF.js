@@ -4,29 +4,17 @@
  * The server only needs geometry, to build colliders, so:
  * - meshopt geometry is decoded (three's decoder is plain JS + wasm and runs in Node);
  * - KTX2 textures become empty textures (the server never draws, and it skips PNG/JPEG textures already);
- * - Draco geometry is refused with a clear error: three's DRACOLoader needs Web Workers, which Node lacks.
+ * - Draco geometry is not supported anywhere (see extras/draco.js), so a Draco model fails with a clear error.
  */
 
 import { Texture } from 'three'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { GLTFLoader } from './GLTFLoader.js'
-
-export const DRACO_SERVER_ERROR =
-  'Draco-compressed geometry cannot be decoded on the server, so this model has no server colliders and its ' +
-  'script does not run on the server. Re-export it with meshopt (see docs/supported-files/models.md).'
+import { dracoRefuser } from '../../extras/draco.js'
 
 const ktx2Placeholder = {
   load(_url, onLoad) {
     onLoad(new Texture())
-  },
-}
-
-const dracoRefuser = {
-  preload() {
-    return this
-  },
-  decodeDracoFile(_buffer, _onLoad, _attributeIDs, _attributeTypes, _colorSpace, onError) {
-    onError(new Error(DRACO_SERVER_ERROR))
   },
 }
 

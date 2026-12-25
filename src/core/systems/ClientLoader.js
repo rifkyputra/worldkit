@@ -2,7 +2,6 @@ import * as THREE from '../extras/three'
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js'
-import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { VRMLoaderPlugin } from '@pixiv/three-vrm'
 
@@ -11,6 +10,7 @@ import { createNode } from '../extras/createNode'
 import { createVRMFactory } from '../extras/createVRMFactory'
 import { glbToNodes } from '../extras/glbToNodes'
 import { DECODERS } from '../extras/gltfDecoders'
+import { dracoRefuser } from '../extras/draco'
 import { createEmoteFactory } from '../extras/createEmoteFactory'
 import { TextureLoader } from 'three'
 import { formatBytes } from '../extras/formatBytes'
@@ -54,10 +54,10 @@ export class ClientLoader extends System {
     this.gltfLoader.register(parser => new VRMLoaderPlugin(parser))
     // compressed glTF: decoder files are served by this server (page-relative) and fetched only when a model needs them
     this.ktx2Loader = new KTX2Loader().setTranscoderPath(DECODERS.basis.path)
-    this.dracoLoader = new DRACOLoader().setDecoderPath(DECODERS.draco.path)
     this.gltfLoader.setMeshoptDecoder(MeshoptDecoder)
     this.gltfLoader.setKTX2Loader(this.ktx2Loader)
-    this.gltfLoader.setDRACOLoader(this.dracoLoader)
+    // Draco is not supported: a Draco model fails with a message that says how to convert it (crash block)
+    this.gltfLoader.setDRACOLoader(dracoRefuser)
     this.preloadItems = []
   }
 
@@ -383,7 +383,6 @@ export class ClientLoader extends System {
 
   destroy() {
     this.ktx2Loader.dispose()
-    this.dracoLoader.dispose()
     this.files.clear()
     this.promises.clear()
     this.results.clear()

@@ -7,7 +7,7 @@ const rootDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../')
 const threeLibsDir = path.join(rootDir, 'node_modules/three/examples/jsm/libs')
 
 /**
- * Copies the KTX2 and Draco decoder files into `<outDir>/decoders/` so the server serves them itself (no CDN).
+ * Copies the KTX2 decoder files into `<outDir>/decoders/` so the server serves them itself (no CDN).
  * Returns the copied destination paths.
  */
 export async function copyDecoders(outDir) {

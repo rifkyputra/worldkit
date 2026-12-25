@@ -44,7 +44,7 @@ const buildDirectory = path.join(rootDir, 'build')
     // },
     plugins: [polyfillNode({})],
   })
-  // glTF decoders (KTX2, Draco): serve build/decoders next to the page that embeds world-client.js
+  // glTF decoders (KTX2): serve build/decoders next to the page that embeds world-client.js
   await copyDecoders(buildDirectory)
   if (dev) {
     await clientCtx.watch()
