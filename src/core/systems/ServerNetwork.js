@@ -656,5 +656,28 @@ export class ServerNetwork extends System {
       if (current <= 1) this.connectionsByIp.delete(socket.ip)
       else this.connectionsByIp.set(socket.ip, current - 1)
     }
+    // queued, so it runs after any edits this socket sent just before it closed
+    this.queue.push([socket, 'onReleaseEdits'])
+  }
+
+  // Not a packet: a builder who disconnects can no longer finish a drag or an upload, and `save` skips
+  // apps with a `mover` or `uploader`, so finish the edit for them.
+  onReleaseEdits = socket => {
+    for (const entity of [...this.world.entities.items.values()]) {
+      if (!entity.isApp) continue
+      const { id, uploader, mover, position, quaternion, scale } = entity.data
+      if (uploader === socket.id) {
+        // the assets never fully arrived
+        this.world.entities.remove(id)
+        this.send('entityRemoved', id)
+        this.dirtyApps.add(id)
+      } else if (mover === socket.id) {
+        // same change as a normal drop (ClientBuilder.select), at the last position we received
+        const data = { id, mover: null, position, quaternion, scale, state: {} }
+        entity.modify(data)
+        this.send('entityModified', data)
+        this.dirtyApps.add(id)
+      }
+    }
   }
 }

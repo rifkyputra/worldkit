@@ -602,6 +602,7 @@ export class ClientBuilder extends System {
       if (!entity) return
       entity.data.position = undo.position
       entity.data.quaternion = undo.quaternion
+      entity.data.scale = undo.scale
       this.world.network.send('entityModified', {
         id: undo.entityId,
         position: entity.data.position,
