@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url'
 import * as esbuild from 'esbuild'
 
 // The systems use extensionless imports, so bundle them before loading them in Node.
-let dir, ServerNetwork
+let dir, ServerNetwork, ClientBuilder
 
 before(async () => {
   dir = await mkdtemp(join(tmpdir(), 'wk-builder-edits-'))
@@ -29,7 +29,7 @@ before(async () => {
     })
     return (await import(pathToFileURL(outfile)))[name]
   }
-  ServerNetwork = await load('ServerNetwork')
+  ;[ServerNetwork, ClientBuilder] = await Promise.all([load('ServerNetwork'), load('ClientBuilder')])
 })
 
 after(() => rm(dir, { recursive: true, force: true }))
@@ -93,4 +93,18 @@ test('disconnecting mid-upload removes the unfinished app', t => {
   network.flush()
   assert.deepEqual([...items.keys()], ['other'])
   assert.deepEqual(sent, [['entityRemoved', 'new']])
+})
+
+test('undoing a move restores position, rotation and scale', () => {
+  const sent = []
+  const entity = { data: { position: [9, 9, 9], quaternion: [0, 1, 0, 0], scale: [3, 3, 3] }, build() {} }
+  const before = { position: [1, 2, 3], quaternion: [0, 0, 0, 1], scale: [1, 1, 1] }
+  const builder = Object.assign(Object.create(ClientBuilder.prototype), {
+    undos: [{ name: 'move-entity', entityId: 'lamp', ...before }],
+    selected: null,
+    world: { entities: { get: () => entity }, network: { send: (name, data) => sent.push([name, data]) } },
+  })
+  builder.undo()
+  assert.deepEqual(entity.data, before)
+  assert.deepEqual(sent, [['entityModified', { id: 'lamp', ...before }]])
 })
