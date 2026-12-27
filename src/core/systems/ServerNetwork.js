@@ -193,7 +193,7 @@ export class ServerNetwork extends System {
           data.state = null
           const record = {
             id: entity.data.id,
-            data: JSON.stringify(entity.data),
+            data: JSON.stringify(data),
           }
           await this.db('entities')
             .insert({ ...record, createdAt: now, updatedAt: now })

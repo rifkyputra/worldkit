@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import * as esbuild from 'esbuild'
+import Knex from 'knex'
 
 // The systems use extensionless imports, so bundle them before loading them in Node.
 let dir, ServerNetwork, ClientBuilder
@@ -50,12 +51,53 @@ function makeServer(t, apps) {
     livekit: { clearModifiers() {} },
   }
   const network = new ServerNetwork(world)
-  t.after(() => clearInterval(network.socketIntervalId))
+  t.after(() => {
+    clearInterval(network.socketIntervalId)
+    clearTimeout(network.saveTimerId)
+  })
   const sent = []
   network.send = (name, data) => sent.push([name, data])
   const player = { data: { id: 'a' }, isBuilder: () => true, destroy() {} }
   return { network, items, sent, socket: { id: 'a', player } }
 }
+
+test('saving an app keeps its live state out of SQLite and reloads it with empty state', async t => {
+  const db = Knex({ client: 'better-sqlite3', connection: { filename: ':memory:' }, useNullAsDefault: true })
+  t.after(() => db.destroy())
+  await db.schema.createTable('config', table => {
+    table.string('key').primary()
+    table.text('value')
+  })
+  for (const name of ['blueprints', 'entities']) {
+    await db.schema.createTable(name, table => {
+      table.string('id').primary()
+      table.text('data')
+      table.timestamp('createdAt')
+      table.timestamp('updatedAt')
+    })
+  }
+
+  const { network, items } = makeServer(t, [
+    { id: 'lamp', blueprint: 'light', position: [1, 2, 3], state: { probe: 'EPHEMERAL' } },
+  ])
+  network.init({ db })
+  const live = structuredClone(items.get('lamp').data)
+  network.dirtyApps.add('lamp')
+  await network.save()
+
+  // start() replaces state, so inspect the stored row before hydrating it.
+  const row = await db('entities').where('id', 'lamp').first()
+  assert.deepEqual(JSON.parse(row.data), { ...live, state: null })
+  assert.deepEqual(items.get('lamp').data, live)
+
+  const { network: fresh } = makeServer(t, [])
+  fresh.init({ db })
+  fresh.world.settings = { deserialize() {}, setHasAdminCode() {}, on() {} }
+  const loaded = []
+  fresh.world.entities.add = data => loaded.push(data)
+  await fresh.start()
+  assert.deepEqual(loaded, [{ ...live, state: {} }])
+})
 
 test('disconnecting mid-drag releases the app at its last received position and saves it', t => {
   const { network, items, sent, socket } = makeServer(t, [
