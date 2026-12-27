@@ -53,6 +53,16 @@ if (world.isServer) {
 
 Unsubscribes from world events.
 
+### `.emitGroup(groups, name, data)`
+
+Sends a message to every app in a group that listens for it with `app.onGroup(name, callback)`. `groups` is one name or a list of names, eg `app.groups`. An app in several of those groups gets the message once.
+
+Messages are local like `app.emit()`: they reach apps on the same server or browser and are not networked. `data` must be plain data that can be copied, so no functions or nodes. See [Groups](/docs/scripting/Networking.md#groups).
+
+### `.getGroup(name)`: [String]
+
+Returns the `instanceId` of every running app in a group, or an empty array if there are none.
+
 ### `.raycast(origin: Vector3, direction: Vector3, maxDistance: ?Number, layerMask: ?Number)`
 
 Raycasts the physics scene.

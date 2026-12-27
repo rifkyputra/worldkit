@@ -62,6 +62,19 @@ test('builder may modify allowed app fields, unknown fields dropped', () => {
   assert.equal('evil' in out, false)
 })
 
+test('only a builder may assign groups, and invalid lists are dropped', () => {
+  const visitor = makeSocket({ id: 'u1', rank: Ranks.VISITOR })
+  assert.equal(sanitizeEntityModify(visitor, appEntity('app1'), { id: 'app1', groups: ['lights'] }), null)
+  const builder = makeSocket({ id: 'b1', rank: Ranks.BUILDER })
+  const modify = groups => sanitizeEntityModify(builder, appEntity('app1'), { id: 'app1', groups })
+  assert.deepEqual(modify([' lights ', 'lights', 'bar']).groups, ['lights', 'bar'])
+  assert.deepEqual(modify([]).groups, [])
+  const tooMany = Array.from({ length: 17 }, (_, i) => `g${i}`)
+  for (const bad of [null, 'lights', [1], [''], ['$scene'], ['x'.repeat(33)], tooMany]) {
+    assert.deepEqual(modify(bad), { id: 'app1' })
+  }
+})
+
 test('unknown entity kind is refused', () => {
   const socket = makeSocket()
   const out = sanitizeEntityModify(socket, { isPlayer: false, isApp: false, data: { id: 'x' } }, { id: 'x' })

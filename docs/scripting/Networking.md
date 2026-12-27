@@ -54,3 +54,29 @@ if (world.isServer) {
 3. App 2 (server) listens for `cross-app-ping` via `world.on`, emits `cross-app-pong`.
 4. App 1 (server) listens for `cross-app-pong` via `world.on`, sends `end` to itself.
 5. App 1 (client) receives `end` via `app.on`, completing the loop.
+
+## Groups
+
+Groups let one app talk to a chosen set of other apps, eg one switch to several lamps. A builder selects an app and types a name into **Groups** in the sidebar. The name belongs to that placed copy, so two linked lamps can answer to different switches.
+
+```js
+// lamp
+if (world.isServer) {
+  app.onGroup('setPower', ({ on }) => {
+    app.state.on = on
+    app.send('power', on)
+  })
+}
+
+// switch
+if (world.isServer) {
+  world.emitGroup(app.groups, 'setPower', { on: true })
+}
+```
+
+* Neither script needs to know a group name: the switch sends to its own groups, and the lamp hears any group it is in.
+* Group messages are not networked. Send from the server when every player should see the result, and use `app.send` to update the clients.
+* An app only hears messages sent while it is running. A message sent as the world starts can arrive before other apps have loaded.
+* A group name is not a permission. Any app can send to any group, so check anything that matters in the app that receives it.
+
+The full scripts are in [examples/group-lamp.js](/examples/group-lamp.js) and [examples/group-switch.js](/examples/group-switch.js).

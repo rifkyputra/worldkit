@@ -19,6 +19,10 @@ This number is incremented whenever the app is modified which includes but is no
 A plain old javascript object that you can use to store state in.
 The servers state object is sent to all new clients that connect in their initial snapshot, allowing clients to initialize correctly, eg in the right position/mode.
 
+### `.groups`: [String]
+
+The names of the groups this app is in: the ones a builder added in the sidebar, plus any added with `app.addToGroup()`. Read only.
+
 ### `.{...Node}`
 
 Inherits all [Node](/docs/scripting/nodes/Node.md) properties
@@ -51,6 +55,24 @@ Emits a local event to the world that other apps can listen for (using `world.on
 Emitted events are not networked and only "local" apps (on the same client or server) can receive/listen for them.
 
 NOTE: you cannot emit built-in events such as `enter` or `leave` as these are internal and emitted when players enter or leave the world.
+
+### `.onGroup(name, callback)`
+
+Subscribes to messages sent to any group this app is in, using [`world.emitGroup()`](/docs/scripting/world/World.md).
+
+The callback is called with `(data, { senderId, groups })`: a copy of the data, the `instanceId` of the app that sent it, and the group names that matched. See [Groups](/docs/scripting/Networking.md#groups).
+
+### `.offGroup(name, callback)`
+
+Unsubscribes from group messages. This also happens by itself when the app is rebuilt or removed.
+
+### `.addToGroup(name)`
+
+Adds this app to a group until it is next rebuilt. A name is 1 to 32 characters and can't start with `$`.
+
+### `.removeFromGroup(name)`
+
+Removes this app from a group its script added. Groups added by a builder can only be removed in the sidebar.
 
 ### `.get(nodeId)`: Node
 

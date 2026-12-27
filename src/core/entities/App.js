@@ -36,6 +36,9 @@ export class App extends Entity {
     this.hotEvents = 0
     this.worldListeners = new Map()
     this.listeners = {}
+    this.grouped = false
+    this.scriptGroups = new Set()
+    this.groupListeners = new Map()
     this.eventQueue = []
     this.snaps = []
     this.root = createNode('group')
@@ -130,6 +133,8 @@ export class App extends Entity {
     }
     // activate
     this.root.activate({ world: this.world, entity: this, moving: !!this.data.mover })
+    // join groups (before the script runs, so it can already use them)
+    if (!crashed && this.mode !== Modes.LOADING) this.joinGroups()
     // execute script
     this.script = script
     this.onScript?.(script)
@@ -198,6 +203,8 @@ export class App extends Entity {
     // clear script event listeners
     this.clearEventListeners()
     this.hotEvents = 0
+    // leave groups
+    this.leaveGroups()
     // cancel update tracking
     this.world.setHot(this, false)
     // abort fetch's etc
@@ -331,6 +338,9 @@ export class App extends Entity {
     if (data.hasOwnProperty('pinned')) {
       this.data.pinned = data.pinned
     }
+    if (data.hasOwnProperty('groups')) {
+      this.setAssignedGroups(data.groups)
+    }
     if (data.hasOwnProperty('state')) {
       this.data.state = data.state
       rebuild = true
@@ -404,6 +414,57 @@ export class App extends Entity {
       this.world.events.off(name, callback)
     }
     this.worldListeners.clear()
+  }
+
+  // names the builder assigned to this placed app, plus names its script added
+  getGroups() {
+    return [...new Set([...(this.data.groups || []), ...this.scriptGroups])]
+  }
+
+  joinGroups() {
+    this.grouped = true
+    for (const name of this.getGroups()) this.world.groups.join(this, name)
+  }
+
+  leaveGroups() {
+    for (const name of this.getGroups()) this.world.groups.leave(this, name)
+    this.grouped = false
+    this.scriptGroups.clear()
+    this.groupListeners.clear()
+  }
+
+  // applies without a rebuild, so the script keeps running
+  setAssignedGroups(names) {
+    const before = this.getGroups()
+    this.data.groups = names
+    if (this.grouped) {
+      const after = this.getGroups()
+      for (const name of before) if (!after.includes(name)) this.world.groups.leave(this, name)
+      for (const name of after) this.world.groups.join(this, name)
+    }
+    this.onAssignedGroups?.(names)
+  }
+
+  addToGroup(name) {
+    if (!this.grouped) return // called late by a script that already stopped
+    this.scriptGroups.add(name)
+    this.world.groups.join(this, name)
+  }
+
+  removeFromGroup(name) {
+    this.scriptGroups.delete(name)
+    if (this.data.groups?.includes(name)) return // only a builder can remove these
+    this.world.groups.leave(this, name)
+  }
+
+  onGroup(name, callback) {
+    if (!this.grouped) return
+    if (!this.groupListeners.has(name)) this.groupListeners.set(name, new Set())
+    this.groupListeners.get(name).add(callback)
+  }
+
+  offGroup(name, callback) {
+    this.groupListeners.get(name)?.delete(callback)
   }
 
   onEvent(version, name, data, networkId) {

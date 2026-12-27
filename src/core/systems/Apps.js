@@ -8,6 +8,7 @@ import { Layers } from '../extras/Layers'
 import { ControlPriorities } from '../extras/ControlPriorities'
 import { warn } from '../extras/warn'
 import { normalizeSoundOptions } from '../extras/sound'
+import { isGroupName } from '../extras/groupNames'
 
 const isBrowser = typeof window !== 'undefined'
 
@@ -103,6 +104,18 @@ export class Apps extends System {
         }
         warn('world.emit() is deprecated, use app.emit() instead')
         world.events.emit(name, data)
+      },
+      emitGroup(entity, groups, name, data) {
+        const names = isArray(groups) ? groups : [groups]
+        if (!names.every(isGroupName)) throw new Error('[emitGroup] invalid group name')
+        if (!name || typeof name !== 'string') throw new Error('[emitGroup] message name must be a string')
+        if (internalEvents.includes(name)) {
+          return console.error(`apps cannot emit internal events (${name})`)
+        }
+        world.groups.emit(entity, names, name, data)
+      },
+      getGroup(entity, name) {
+        return world.groups.getIds(name)
       },
       getTime(entity) {
         return world.network.getTime()
@@ -276,6 +289,9 @@ export class Apps extends System {
         // deprecated. will be removed
         return entity.blueprint.props
       },
+      groups(entity) {
+        return entity.getGroups()
+      },
       resetOnMove(entity) {
         return entity.resetOnMove
       },
@@ -323,6 +339,21 @@ export class Apps extends System {
           return console.error(`apps cannot emit internal events (${name})`)
         }
         world.events.emit(name, data)
+      },
+      addToGroup(entity, name) {
+        if (!isGroupName(name)) throw new Error('[addToGroup] invalid group name')
+        entity.addToGroup(name)
+      },
+      removeFromGroup(entity, name) {
+        entity.removeFromGroup(name)
+      },
+      onGroup(entity, name, callback) {
+        if (!name || typeof name !== 'string') throw new Error('[onGroup] message name must be a string')
+        if (!isFunction(callback)) throw new Error('[onGroup] callback must be a function')
+        entity.onGroup(name, callback)
+      },
+      offGroup(entity, name, callback) {
+        entity.offGroup(name, callback)
       },
       create(entity, name, data) {
         const node = entity.createNode(name, data)

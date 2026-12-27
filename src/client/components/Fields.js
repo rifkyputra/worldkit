@@ -1,5 +1,5 @@
 import { css } from '@firebolt-dev/css'
-import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { HintContext } from './Hint'
 import { ChevronLeftIcon, ChevronRightIcon } from './Icons'
 import { useUpdate } from './useUpdate'
@@ -77,6 +77,128 @@ export function FieldText({ label, hint, placeholder, value, onChange }) {
         />
       </div>
     </label>
+  )
+}
+
+// a list of short names. `getSuggestions` is called when the input gets focus
+export function FieldTags({ label, hint, placeholder, maxLength, max, value, getSuggestions, onChange }) {
+  const { setHint } = useContext(HintContext)
+  const listId = useId()
+  const [text, setText] = useState('')
+  const [suggestions, setSuggestions] = useState([])
+  const add = () => {
+    const name = text.trim()
+    setText('')
+    if (name && !value.includes(name)) onChange([...value, name])
+  }
+  return (
+    <div
+      className='fieldtags'
+      css={css`
+        display: flex;
+        align-items: flex-start;
+        min-height: 2.5rem;
+        padding: 0 1rem;
+        .fieldtags-label {
+          width: 9.4rem;
+          flex-shrink: 0;
+          line-height: 2.5rem;
+          font-size: 0.9375rem;
+          color: rgba(255, 255, 255, 0.6);
+        }
+        .fieldtags-field {
+          flex: 1;
+          min-width: 0;
+          display: flex;
+          flex-wrap: wrap;
+          justify-content: flex-end;
+          gap: 0.25rem;
+          padding: 0.45rem 0;
+        }
+        .fieldtags-tag {
+          max-width: 100%;
+          display: flex;
+          align-items: center;
+          gap: 0.25rem;
+          padding: 0 0.25rem 0 0.5rem;
+          height: 1.6rem;
+          border-radius: 0.8rem;
+          background: rgba(255, 255, 255, 0.1);
+          font-size: 0.875rem;
+          span {
+            white-space: nowrap;
+            text-overflow: ellipsis;
+            overflow: hidden;
+          }
+          button {
+            flex-shrink: 0;
+            display: flex;
+            padding: 0.2rem;
+            border: 0;
+            background: none;
+            color: rgba(255, 255, 255, 0.6);
+            &:hover,
+            &:focus-visible {
+              cursor: pointer;
+              color: white;
+            }
+          }
+        }
+        input {
+          width: 100%;
+          height: 1.6rem;
+          font-size: 0.9375rem;
+          text-align: right;
+        }
+        &:hover {
+          background-color: rgba(255, 255, 255, 0.03);
+        }
+      `}
+      onPointerEnter={() => setHint(hint)}
+      onPointerLeave={() => setHint(null)}
+    >
+      <div className='fieldtags-label'>{label}</div>
+      <div className='fieldtags-field'>
+        {value.map(name => (
+          <div className='fieldtags-tag' key={name}>
+            <span>{name}</span>
+            <button
+              type='button'
+              aria-label={`Remove ${name}`}
+              onClick={() => onChange(value.filter(other => other !== name))}
+            >
+              <XIcon size='0.875rem' />
+            </button>
+          </div>
+        ))}
+        {value.length < max && (
+          <input
+            type='text'
+            aria-label={`Add to ${label}`}
+            list={listId}
+            value={text}
+            placeholder={placeholder}
+            maxLength={maxLength}
+            onFocus={() => setSuggestions(getSuggestions())}
+            onChange={e => setText(e.target.value)}
+            onKeyDown={e => {
+              if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+                e.preventDefault()
+                add()
+              }
+            }}
+            onBlur={add}
+          />
+        )}
+        <datalist id={listId}>
+          {suggestions
+            .filter(name => !value.includes(name))
+            .map(name => (
+              <option key={name} value={name} />
+            ))}
+        </datalist>
+      </div>
+    </div>
   )
 }
 
