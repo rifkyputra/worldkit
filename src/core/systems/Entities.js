@@ -67,6 +67,7 @@ export class Entities extends System {
     if (!entity) return console.warn(`tried to remove entity that did not exist: ${id}`)
     if (entity.isPlayer) this.players.delete(entity.data.id)
     entity.destroy()
+    if (!this.items.has(id)) return
     this.items.delete(id)
     this.removed.push(id)
     this.emit('removed', entity)
