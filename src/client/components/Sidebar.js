@@ -42,6 +42,7 @@ import {
   FieldNumber,
   FieldRange,
   FieldSwitch,
+  FieldTags,
   FieldText,
   FieldTextarea,
   FieldToggle,
@@ -59,6 +60,7 @@ import { ScriptEditor } from './ScriptEditor'
 import { NodeHierarchy } from './NodeHierarchy'
 import { AppsList } from './AppsList'
 import { DEG2RAD, RAD2DEG } from '../../core/extras/general'
+import { MAX_GROUPS, MAX_GROUP_NAME, normalizeGroups } from '../../core/extras/groupNames'
 import * as THREE from '../../core/extras/three'
 import { isTouch } from '../utils'
 import { uuid } from '../../core/utils'
@@ -1245,10 +1247,47 @@ function App({ world, hidden }) {
               {transforms && <AppTransformFields app={app} />}
             </div>
           )}
+          <AppGroups world={world} app={app} />
           <AppFields world={world} app={app} blueprint={blueprint} />
         </div>
       </div>
     </Pane>
+  )
+}
+
+// groups belong to this placed app, not to its blueprint, so linked copies can be in different groups
+function AppGroups({ world, app }) {
+  const [groups, setGroups] = useState(app.data.groups || [])
+  useEffect(() => {
+    app.onAssignedGroups = setGroups
+    return () => {
+      app.onAssignedGroups = null
+    }
+  }, [])
+  const getSuggestions = () => {
+    const names = new Set()
+    for (const entity of world.entities.items.values()) {
+      if (entity.isApp) entity.data.groups?.forEach(name => names.add(name))
+    }
+    return [...names].sort()
+  }
+  const change = value => {
+    const next = normalizeGroups(value)
+    if (!next) return world.emit('toast', "Group names can't start with $")
+    app.modify({ groups: next })
+    world.network.send('entityModified', { id: app.data.id, groups: next })
+  }
+  return (
+    <FieldTags
+      label='Groups'
+      hint='Apps can send messages to every app in a group. This only changes this copy, not the apps linked to it.'
+      placeholder='Add group'
+      maxLength={MAX_GROUP_NAME}
+      max={MAX_GROUPS}
+      value={groups}
+      getSuggestions={getSuggestions}
+      onChange={change}
+    />
   )
 }
 

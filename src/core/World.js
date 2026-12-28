@@ -8,6 +8,7 @@ import { Anchors } from './systems/Anchors'
 import { Avatars } from './systems/Avatars'
 import { Animation } from './systems/Animation'
 import { Events } from './systems/Events'
+import { Groups } from './systems/Groups'
 import { Chat } from './systems/Chat'
 import { Blueprints } from './systems/Blueprints'
 import { Entities } from './systems/Entities'
@@ -43,6 +44,7 @@ export class World extends EventEmitter {
     this.register('avatars', Avatars)
     this.register('animation', Animation)
     this.register('events', Events)
+    this.register('groups', Groups)
     this.register('scripts', Scripts)
     this.register('chat', Chat)
     this.register('blueprints', Blueprints)

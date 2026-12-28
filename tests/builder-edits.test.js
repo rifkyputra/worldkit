@@ -1,38 +1,15 @@
-import { test, before, after } from 'node:test'
+import { test, before } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
-import * as esbuild from 'esbuild'
+import { loadSource } from './helpers/loadSource.js'
 
-// The systems use extensionless imports, so bundle them before loading them in Node.
-let dir, ServerNetwork, ClientBuilder
+let ServerNetwork, ClientBuilder
 
 before(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'wk-builder-edits-'))
-  const load = async name => {
-    const outfile = join(dir, `${name}.mjs`)
-    await esbuild.build({
-      entryPoints: [`src/core/systems/${name}.js`],
-      outfile,
-      bundle: true,
-      platform: 'node',
-      format: 'esm',
-      // bundled CommonJS packages still call require() for Node built-ins
-      banner: {
-        js: "import { createRequire as nodeRequire } from 'node:module'; const require = nodeRequire(import.meta.url);",
-      },
-      loader: { '.js': 'jsx' },
-      jsx: 'automatic',
-      logLevel: 'error',
-    })
-    return (await import(pathToFileURL(outfile)))[name]
-  }
-  ;[ServerNetwork, ClientBuilder] = await Promise.all([load('ServerNetwork'), load('ClientBuilder')])
+  ;({ ServerNetwork, ClientBuilder } = await loadSource(`
+    export { ServerNetwork } from './src/core/systems/ServerNetwork.js'
+    export { ClientBuilder } from './src/core/systems/ClientBuilder.js'
+  `))
 })
-
-after(() => rm(dir, { recursive: true, force: true }))
 
 function makeServer(t, apps) {
   const items = new Map()
@@ -45,8 +22,12 @@ function makeServer(t, apps) {
       },
     })
   }
+  const add = data => {
+    items.set(data.id, { isApp: true, data })
+    return items.get(data.id)
+  }
   const world = {
-    entities: { items, get: id => items.get(id), remove: id => items.delete(id) },
+    entities: { items, add, get: id => items.get(id), remove: id => items.delete(id) },
     livekit: { clearModifiers() {} },
   }
   const network = new ServerNetwork(world)
@@ -107,4 +88,15 @@ test('undoing a move restores position, rotation and scale', () => {
   builder.undo()
   assert.deepEqual(entity.data, before)
   assert.deepEqual(sent, [['entityModified', { id: 'lamp', ...before }]])
+})
+
+test('groups on a new app are cleaned, or dropped when invalid', t => {
+  const { network, items, socket } = makeServer(t, [])
+  network.enqueue(socket, 'onEntityAdded', { id: 'a', groups: [' lights ', 'lights'] })
+  network.enqueue(socket, 'onEntityAdded', { id: 'b', groups: ['$scene'] })
+  network.enqueue(socket, 'onEntityAdded', { id: 'c' })
+  network.flush()
+  assert.deepEqual(items.get('a').data.groups, ['lights'])
+  assert.equal('groups' in items.get('b').data, false)
+  assert.equal('groups' in items.get('c').data, false)
 })

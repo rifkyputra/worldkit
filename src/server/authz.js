@@ -7,6 +7,7 @@
  *
  * See docs/design/2026-12-15-hardened-hyperfy-fork.md (finding #1).
  */
+import { normalizeGroups } from '../core/extras/groupNames.js'
 
 // Fields a player may change on THEIR OWN player entity. Note `rank` and `health` are intentionally
 // absent: rank changes go only through the admin-gated `modifyRank` / `/admin` paths, and health is
@@ -38,6 +39,7 @@ const APP_BUILDER_FIELDS = new Set([
   'scale',
   'pinned',
   'state',
+  'groups',
 ])
 
 /**
@@ -58,7 +60,9 @@ export function sanitizeEntityModify(socket, entity, data) {
 
   if (entity.isApp) {
     if (!player.isBuilder()) return null
-    return pick(data, APP_BUILDER_FIELDS)
+    const out = pick(data, APP_BUILDER_FIELDS)
+    sanitizeGroups(out)
+    return out
   }
 
   // Unknown entity kind: refuse.
@@ -75,6 +79,14 @@ export function allowEffectChange(entity, ef) {
   const serverEffect = entity.serverEffect
   if (!serverEffect || entity.data.effect !== serverEffect) return true
   return ef === null && !!serverEffect.cancellable
+}
+
+/** Clean `data.groups` in place, or drop it when it is not a valid list of group names. */
+export function sanitizeGroups(data) {
+  if (!('groups' in data)) return
+  const groups = normalizeGroups(data.groups)
+  if (groups) data.groups = groups
+  else delete data.groups
 }
 
 function pick(obj, allowed) {

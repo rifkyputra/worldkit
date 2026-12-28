@@ -409,6 +409,7 @@ export class ClientBuilder extends System {
           mover: this.world.network.id,
           uploader: null,
           pinned: false,
+          groups: entity.data.groups?.slice(),
           state: {},
         }
         const dup = this.world.entities.add(data, true)
