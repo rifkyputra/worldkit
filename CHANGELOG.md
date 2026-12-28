@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - models: Draco-compressed glTF is refused at upload with a message that names the convert command; meshopt is the one supported geometry compression
 
 ### Fixed
+- builder: right-clicking another app works the first time when the sidebar opened under the pointer
 - builder: undoing a move also restores the app's scale
 - server: when a builder disconnects, apps they were moving are released at the last received position and saved, and apps they were still uploading are removed
 
