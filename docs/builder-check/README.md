@@ -26,6 +26,17 @@ A short test with five people who have never built in WorldKit. It answers one q
 
 A round passes when the warning is gone, both lamps were lit by the switch, the time is five minutes or less, you gave no help, and the person did not open the script editor. If the page breaks for a reason that has nothing to do with the task, note it and repeat the round with someone new.
 
+## When the builder is somewhere else
+
+The world runs on your computer and the builder opens it through a temporary public link. This needs [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) on your computer, but no account.
+
+1. Start a video call and ask the builder to share their screen. Send them the guide.
+2. Run `npm run builder-check -- --share`. It prints a link and a code. Both are new every round.
+3. Send the builder the link. When the lamps are visible, ask them to press **Enter**, send `/admin` followed by the code, and press **Esc** to close the chat. They should see "Admin granted!".
+4. Read the task aloud and carry on from step 4 above.
+
+Anyone with the link can visit, but only someone with the code can build. Builders can run scripts on your computer's server, and those scripts can reach your network, so give the code only to the person taking the test. Press Ctrl+C as soon as the round ends. That closes the link too.
+
 ## Results
 
 Write down the first thing that stopped the person, even if they finished. Use B1 to B5, not names.
