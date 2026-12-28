@@ -92,3 +92,13 @@ Gives you control to listen for inputs and modify things like camera position. S
 #### `.configure(fields)`
 
 Configures custom UI for your app. See [Props](/docs/scripting/app/Props.md) for more info.
+
+### `.validate({ requiredNodes })`
+
+Lists the names of nodes the app's model must have. If one is missing, builders see a warning in the sidebar that names it. Call it at the top of your script.
+
+```js
+app.validate({ requiredNodes: ['Bulb'] })
+```
+
+Names must match exactly, as with `app.get()`. The check is a warning for builders only: it returns nothing, and the script still runs. See also [required fields](/docs/scripting/app/Props.md#required-fields).

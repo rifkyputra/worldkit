@@ -26,6 +26,7 @@ import {
   SquareIcon,
   SquareMenuIcon,
   TagIcon,
+  TriangleAlertIcon,
   Trash2Icon,
   UserXIcon,
   ShieldBanIcon,
@@ -54,12 +55,13 @@ import { useFullscreen } from './useFullscreen'
 import { downloadFile } from '../../core/extras/downloadFile'
 import { exportApp } from '../../core/extras/appTools'
 import { hashFile } from '../../core/utils-client'
-import { cloneDeep, isArray, isBoolean, sortBy } from 'lodash-es'
+import { cloneDeep, isBoolean, sortBy } from 'lodash-es'
 import { storage } from '../../core/storage'
 import { ScriptEditor } from './ScriptEditor'
 import { NodeHierarchy } from './NodeHierarchy'
 import { AppsList } from './AppsList'
 import { DEG2RAD, RAD2DEG } from '../../core/extras/general'
+import { isFieldVisible } from '../../core/extras/appChecks'
 import { MAX_GROUPS, MAX_GROUP_NAME, normalizeGroups } from '../../core/extras/groupNames'
 import * as THREE from '../../core/extras/three'
 import { isTouch } from '../utils'
@@ -1042,6 +1044,15 @@ function App({ world, hidden }) {
       world.blueprints.off('modify', onModify)
     }
   }, [])
+  const report = useAppReport(world, app)
+  const contentRef = useRef()
+  const focusField = key => {
+    const field = contentRef.current.querySelector(`[data-field="${CSS.escape(key)}"]`)
+    if (!field) return
+    field.scrollIntoView({ block: 'nearest' })
+    const target = field.querySelector('input, textarea') || field
+    target.focus()
+  }
   const frozen = blueprint.frozen // TODO: disable code editor, model change, metadata editing, flag editing etc
   const download = async () => {
     try {
@@ -1112,6 +1123,14 @@ function App({ world, hidden }) {
             text-overflow: ellipsis;
             overflow: hidden;
           }
+          .app-issuecount {
+            display: flex;
+            align-items: center;
+            gap: 0.25rem;
+            margin-right: 0.5rem;
+            font-size: 0.875rem;
+            color: #ffb74d;
+          }
           .app-btn {
             width: 2rem;
             height: 2rem;
@@ -1168,6 +1187,15 @@ function App({ world, hidden }) {
       >
         <div className='app-head'>
           <div className='app-title'>{app.blueprint.name}</div>
+          {report?.issues.length > 0 && (
+            <div
+              className='app-issuecount'
+              aria-label={`${report.issues.length} ${report.issues.length === 1 ? 'issue' : 'issues'}`}
+            >
+              <TriangleAlertIcon size='0.875rem' />
+              {report.issues.length}
+            </div>
+          )}
           <div
             className='app-btn'
             onClick={download}
@@ -1238,7 +1266,8 @@ function App({ world, hidden }) {
             </div>
           </div>
         )}
-        <div className='app-content noscrollbar'>
+        <div className='app-content noscrollbar' ref={contentRef}>
+          <AppReport world={world} app={app} report={report} onSelectField={focusField} />
           {!blueprint.scene && (
             <div className='app-transforms'>
               <div className='app-transforms-btn' onClick={() => setTransforms(!transforms)}>
@@ -1252,6 +1281,83 @@ function App({ world, hidden }) {
         </div>
       </div>
     </Pane>
+  )
+}
+
+function useAppReport(world, app) {
+  const [report, setReport] = useState(() => world.checks.getReport(app.data.id))
+  useEffect(() => {
+    const onChange = id => {
+      if (id === app.data.id) setReport(world.checks.getReport(id))
+    }
+    onChange(app.data.id)
+    world.checks.on('change', onChange)
+    return () => {
+      world.checks.off('change', onChange)
+    }
+  }, [])
+  return report
+}
+
+function AppReport({ world, app, report, onSelectField }) {
+  if (report?.status !== 'issues' && report?.status !== 'passed' && report?.status !== 'crashed') return null
+  let linked = 0
+  for (const entity of world.entities.items.values()) {
+    if (entity.isApp && entity.data.blueprint === app.data.blueprint) linked++
+  }
+  return (
+    <div
+      className='appreport'
+      css={css`
+        border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        padding: 0.4rem 0;
+        font-size: 0.875rem;
+        line-height: 1.3;
+        .appreport-row {
+          display: block;
+          width: 100%;
+          padding: 0.35rem 1rem;
+          border: 0;
+          background: none;
+          font: inherit;
+          text-align: left;
+          color: #ffb74d;
+        }
+        button.appreport-row:hover,
+        button.appreport-row:focus-visible {
+          cursor: pointer;
+          background: rgba(255, 255, 255, 0.03);
+        }
+        .appreport-note {
+          padding: 0.35rem 1rem;
+          color: rgba(255, 255, 255, 0.6);
+        }
+      `}
+    >
+      {report.issues.map(issue =>
+        issue.field ? (
+          <button
+            type='button'
+            className='appreport-row'
+            key={`field:${issue.field}`}
+            onClick={() => onSelectField(issue.field)}
+          >
+            {issue.message}
+          </button>
+        ) : (
+          <div className='appreport-row' key={`node:${issue.node}`}>
+            {issue.message}
+          </div>
+        )
+      )}
+      {report.issues.length > 0 && linked > 1 && (
+        <div className='appreport-note'>{`Shared by ${linked} linked apps. Fixing it here fixes them all.`}</div>
+      )}
+      {report.status === 'passed' && <div className='appreport-note'>Setup check passed</div>}
+      {report.status === 'crashed' && (
+        <div className='appreport-note'>This app crashed, so its setup was not checked.</div>
+      )}
+    </div>
   )
 }
 
@@ -1406,22 +1512,17 @@ function AppFields({ world, app, blueprint }) {
     // broadcast blueprint change to server + other clients
     world.network.send('blueprintModified', { id, version, props: newProps })
   }
-  return fields.map(field => (
-    <AppField key={field.key} world={world} props={props} field={field} value={props[field.key]} modify={modify} />
-  ))
+  return fields
+    .filter(field => isFieldVisible(field, props))
+    .map(field => (
+      // the wrapper lets an issue find its field
+      <div key={field.key} data-field={field.key} tabIndex={-1}>
+        <AppField world={world} field={field} value={props[field.key]} modify={modify} />
+      </div>
+    ))
 }
 
-function AppField({ world, props, field, value, modify }) {
-  if (field.hidden) {
-    return null
-  }
-  if (field.when && isArray(field.when)) {
-    for (const rule of field.when) {
-      if (rule.op === 'eq' && props[rule.key] !== rule.value) {
-        return null
-      }
-    }
-  }
+function AppField({ world, field, value, modify }) {
   if (field.type === 'section') {
     return <Group label={field.label} />
   }

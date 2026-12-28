@@ -43,6 +43,7 @@ export class App extends Entity {
     this.snaps = []
     this.root = createNode('group')
     this.fields = []
+    this.requiredNodes = []
     this.target = null
     this.projectLimit = Infinity
     this.resetOnMove = false
@@ -64,6 +65,7 @@ export class App extends Entity {
   async build(crashed) {
     this.building = true
     const n = ++this.n
+    this.world.checks?.check(this, 'loading')
     // fetch blueprint
     const blueprint = this.world.blueprints.get(this.data.blueprint)
 
@@ -71,6 +73,7 @@ export class App extends Entity {
       this.unbuild()
       this.blueprint = blueprint
       this.building = false
+      this.world.checks?.check(this, 'unchecked')
       return
     }
 
@@ -145,6 +148,9 @@ export class App extends Entity {
       (this.mode === Modes.ACTIVE || (this.mode === Modes.MOVING && !this.resetOnMove))
     // (this.mode === Modes.ACTIVE && script && !crashed) ||
     // (this.mode === Modes.MOVING && !this.resetOnMove && !this.scriptError)
+    // only what this run of the script declares counts
+    this.fields = []
+    this.requiredNodes = []
     if (runScript) {
       this.abortController = new AbortController()
       try {
@@ -181,6 +187,9 @@ export class App extends Entity {
     }
     // finished!
     this.building = false
+    if (crashed) this.world.checks?.check(this, 'crashed')
+    else if (this.mode === Modes.LOADING) this.world.checks?.check(this, 'loading')
+    else this.world.checks?.check(this)
   }
 
   unbuild() {
@@ -359,6 +368,7 @@ export class App extends Entity {
     this.destroyed = true
 
     this.unbuild()
+    this.world.checks?.remove(this)
 
     this.world.entities.remove(this.data.id)
     // if removed locally we need to broadcast to server/clients

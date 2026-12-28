@@ -26,6 +26,23 @@ Apps have a global `props` variable for you to read back the values entered in c
 props.name
 ```
 
+## Required fields
+
+Add `required: true` to any field that must have a value. While it is empty, builders see a warning in the sidebar that takes them to the field.
+
+```jsx
+{
+  type: 'text',
+  key: 'label',
+  label: 'Lamp label',
+  required: true,
+}
+```
+
+Blank text counts as empty. `0` and `false` count as values, and a field with an `initial` value starts filled in. Fields that are not shown are not checked. A warning never stops the app from running or being saved, so your script still has to handle an empty value.
+
+To check the model as well, use [`app.validate()`](/docs/scripting/app/App.md).
+
 ## Fields
 
 ### Text
