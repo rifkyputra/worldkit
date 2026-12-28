@@ -12,6 +12,7 @@ import { ClientEnvironment } from './systems/ClientEnvironment'
 import { ClientAudio } from './systems/ClientAudio'
 import { ClientStats } from './systems/ClientStats'
 import { ClientBuilder } from './systems/ClientBuilder'
+import { ClientChecks } from './systems/ClientChecks'
 import { ClientActions } from './systems/ClientActions'
 import { ClientTarget } from './systems/ClientTarget'
 import { ClientUI } from './systems/ClientUI'
@@ -37,6 +38,7 @@ export function createClientWorld() {
   world.register('audio', ClientAudio)
   world.register('stats', ClientStats)
   world.register('builder', ClientBuilder)
+  world.register('checks', ClientChecks)
   world.register('actions', ClientActions)
   world.register('target', ClientTarget)
   world.register('ui', ClientUI)

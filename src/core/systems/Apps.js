@@ -389,6 +389,15 @@ export class Apps extends System {
           }
         }
         entity.onFields?.(entity.fields)
+        // while building, the check runs once at the end
+        if (!entity.building) world.checks?.check(entity)
+      },
+      validate(entity, { requiredNodes = [] } = {}) {
+        if (!isArray(requiredNodes) || !requiredNodes.every(id => id && typeof id === 'string')) {
+          throw new Error('[validate] requiredNodes must be a list of node names')
+        }
+        entity.requiredNodes = [...new Set(requiredNodes)]
+        if (!entity.building) world.checks?.check(entity)
       },
     }
   }

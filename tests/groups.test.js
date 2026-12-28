@@ -1,53 +1,16 @@
 import { test, before } from 'node:test'
 import assert from 'node:assert/strict'
-import { loadSource } from './helpers/loadSource.js'
+import { loadAppSource, makeAppWorld } from './helpers/appWorld.js'
 
 let src
 
 before(async () => {
-  src = await loadSource(`
-    export { App } from './src/core/entities/App.js'
-    export { Apps } from './src/core/systems/Apps.js'
-    export { Entities } from './src/core/systems/Entities.js'
-    export { Events } from './src/core/systems/Events.js'
-    export { Groups } from './src/core/systems/Groups.js'
-    export { createNode } from './src/core/extras/createNode.js'
-  `)
+  src = await loadAppSource()
 })
 
-// A world with the real app, group and event code, and stubs for loading and the network.
 function makeWorld() {
-  const scripts = {}
-  const packets = []
-  const world = {
-    network: { id: 0, isServer: true, isClient: false, send: (...args) => packets.push(args) },
-    networkRate: 1 / 8,
-    setHot() {},
-    emit() {},
-    blueprints: { get: id => ({ id, version: 0, model: 'asset://m.glb', script: id, props: {}, name: id }) },
-    loader: {
-      get: (type, url) => (type === 'script' ? { exec: scripts[url] } : { toNodes: () => src.createNode('group') }),
-    },
-  }
-  world.apps = new src.Apps(world)
-  world.events = new src.Events(world)
-  world.groups = new src.Groups(world)
-  world.entities = new src.Entities(world)
-  const add = (id, script, groups) => {
-    scripts[id] = script
-    return world.entities.add({
-      id,
-      type: 'app',
-      blueprint: id,
-      position: [0, 0, 0],
-      quaternion: [0, 0, 0, 1],
-      scale: [1, 1, 1],
-      mover: null,
-      uploader: null,
-      state: {},
-      groups,
-    })
-  }
+  const { world, add: addApp, packets } = makeAppWorld(src)
+  const add = (id, script, groups) => addApp(id, script, { groups })
   const lookup = name => [...world.groups.getIds(name)]
   // sends from the script of an app of its own
   const send = (...args) => {
