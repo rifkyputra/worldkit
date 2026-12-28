@@ -802,7 +802,8 @@ export class ClientControls extends System {
   }
 
   onPointerUp = e => {
-    if (e.isCoreUI) return
+    // UI can open under the pointer while a button is held, so releases over it count too.
+    // otherwise the button stays down and the next press is missed
     if (e.pointerType === 'touch') {
       const info = this.touches.get(e.pointerId)
       if (info) {
