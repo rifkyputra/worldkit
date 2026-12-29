@@ -269,13 +269,21 @@ async function worldNetwork(fastify) {
 
 console.log(`server listening on port ${port}`)
 
-// Graceful shutdown
-process.on('SIGINT', async () => {
+// Graceful shutdown: keep the edits made since the last save
+let stopping = false
+async function shutdown() {
+  if (stopping) return // Ctrl+C can arrive twice, from the terminal and from npm
+  stopping = true
+  // don't hang on a database that no longer answers (Docker kills after 10 seconds)
+  setTimeout(() => {
+    console.error('shutdown timed out, recent changes may not be saved')
+    process.exit(1)
+  }, 8000).unref()
+  const saved = await world.network.stop()
+  await storage.save.flush()
   await fastify.close()
-  process.exit(0)
-})
-
-process.on('SIGTERM', async () => {
-  await fastify.close()
-  process.exit(0)
-})
+  await db.destroy()
+  process.exit(saved ? 0 : 1)
+}
+process.on('SIGINT', shutdown)
+process.on('SIGTERM', shutdown)

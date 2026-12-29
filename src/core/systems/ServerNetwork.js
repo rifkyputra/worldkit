@@ -31,6 +31,8 @@ export class ServerNetwork extends System {
     this.sockets = new Map()
     this.socketIntervalId = setInterval(() => this.checkSockets(), PING_RATE * 1000)
     this.saveTimerId = null
+    this.saving = null // the save in progress, if any
+    this.stopping = false
     this.dirtyBlueprints = new Set()
     this.dirtyApps = new Set()
     this.isServer = true
@@ -116,6 +118,7 @@ export class ServerNetwork extends System {
   }
 
   enqueue(socket, method, data) {
+    if (this.stopping) return // the last save has started, so this could no longer be kept
     // per-socket message rate limit (token-bucket per 1s window). ping/pong are exempt so
     // keepalive never trips the limit.
     if (this.maxMessagesPerSec > 0 && method !== 'onPing' && method !== 'onPong') {
@@ -155,6 +158,17 @@ export class ServerNetwork extends System {
   }
 
   save = async () => {
+    this.saving = this.saveChanges()
+    await this.saving
+    // queue again
+    if (!this.stopping) this.saveTimerId = setTimeout(this.save, SAVE_INTERVAL * 1000)
+  }
+
+  /**
+   * Write every changed blueprint and app. Each one leaves its dirty set before it is written, so a change
+   * made during the write is kept for the next save, and goes back in when the write fails.
+   */
+  async saveChanges() {
     const counts = {
       upsertedBlueprints: 0,
       upsertedApps: 0,
@@ -162,33 +176,34 @@ export class ServerNetwork extends System {
     }
     const now = moment().toISOString()
     // blueprints
-    for (const id of this.dirtyBlueprints) {
-      const blueprint = this.world.blueprints.get(id)
+    for (const id of [...this.dirtyBlueprints]) {
+      this.dirtyBlueprints.delete(id)
       try {
         const record = {
-          id: blueprint.id,
-          data: JSON.stringify(blueprint),
+          id,
+          data: JSON.stringify(this.world.blueprints.get(id)),
         }
         await this.db('blueprints')
           .insert({ ...record, createdAt: now, updatedAt: now })
           .onConflict('id')
           .merge({ ...record, updatedAt: now })
         counts.upsertedBlueprints++
-        this.dirtyBlueprints.delete(id)
       } catch (err) {
-        console.log(`error saving blueprint: ${blueprint.id}`)
+        this.dirtyBlueprints.add(id)
+        console.log(`error saving blueprint: ${id}`)
         console.error(err)
       }
     }
     // app entities
-    for (const id of this.dirtyApps) {
+    for (const id of [...this.dirtyApps]) {
       const entity = this.world.entities.get(id)
-      if (entity) {
-        // it needs creating/updating
-        if (entity.data.uploader || entity.data.mover) {
-          continue // ignore while uploading or moving
-        }
-        try {
+      if (entity?.data.uploader || entity?.data.mover) {
+        continue // ignore while uploading or moving
+      }
+      this.dirtyApps.delete(id)
+      try {
+        if (entity) {
+          // it needs creating/updating
           const data = cloneDeep(entity.data)
           data.state = null
           const record = {
@@ -200,16 +215,15 @@ export class ServerNetwork extends System {
             .onConflict('id')
             .merge({ ...record, updatedAt: now })
           counts.upsertedApps++
-          this.dirtyApps.delete(id)
-        } catch (err) {
-          console.log(`error saving entity: ${entity.data.id}`)
-          console.error(err)
+        } else {
+          // it was removed
+          await this.db('entities').where('id', id).delete()
+          counts.deletedApps++
         }
-      } else {
-        // it was removed
-        await this.db('entities').where('id', id).delete()
-        counts.deletedApps++
-        this.dirtyApps.delete(id)
+      } catch (err) {
+        this.dirtyApps.add(id)
+        console.log(`error saving entity: ${id}`)
+        console.error(err)
       }
     }
     // log
@@ -219,8 +233,21 @@ export class ServerNetwork extends System {
         `world saved (${counts.upsertedBlueprints} blueprints, ${counts.upsertedApps} apps, ${counts.deletedApps} apps removed)`
       )
     }
-    // queue again
-    this.saveTimerId = setTimeout(this.save, SAVE_INTERVAL * 1000)
+  }
+
+  /**
+   * Called once when the server shuts down: apply the edits received so far, finish the ones builders are still
+   * holding (like a disconnect) and save. Resolves to false when something could not be saved.
+   */
+  async stop() {
+    this.flush()
+    this.stopping = true
+    for (const socket of this.sockets.values()) this.onReleaseEdits(socket)
+    if (!SAVE_INTERVAL) return true // saving is disabled
+    clearTimeout(this.saveTimerId)
+    await this.saving
+    await this.saveChanges()
+    return !this.dirtyBlueprints.size && !this.dirtyApps.size
   }
 
   saveSettings = async () => {
