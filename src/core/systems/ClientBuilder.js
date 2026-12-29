@@ -1077,7 +1077,12 @@ export class ClientBuilder extends System {
         cancelText: 'Cancel',
       })
       if (!confirmed) return
-      // modify blueprint optimistically
+      // upload assets first, so a refused one leaves the current scene alone
+      try {
+        await Promise.all(info.assets.map(asset => this.world.network.upload(asset.file)))
+      } catch (err) {
+        return console.error(err)
+      }
       const blueprint = this.world.blueprints.getScene()
       const change = {
         id: blueprint.id,
@@ -1099,11 +1104,6 @@ export class ClientBuilder extends System {
         disabled: info.blueprint.disabled,
       }
       this.world.blueprints.modify(change)
-      // upload assets
-      const promises = info.assets.map(asset => {
-        return this.world.network.upload(asset.file)
-      })
-      await Promise.all(promises)
       // publish blueprint change for all
       this.world.network.send('blueprintModified', change)
       return

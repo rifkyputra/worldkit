@@ -14,11 +14,12 @@ export function ScriptEditor({ app, onHandle }) {
   const key = app.data.id
   const mountRef = useRef()
   const codeRef = useRef()
+  const saveRef = useRef(0)
   const [editor, setEditor] = useState(null)
   const [fontSize, setFontSize] = useState(() => 12 * app.world.prefs.ui)
   const save = async () => {
+    const n = ++saveRef.current
     const world = app.world
-    const blueprint = app.blueprint
     const code = codeRef.current
     // convert to file
     const blob = new Blob([code], { type: 'text/plain' })
@@ -29,13 +30,20 @@ export function ScriptEditor({ app, onHandle }) {
     const filename = `${hash}.js`
     // canonical url to this file
     const url = `asset://${filename}`
+    // upload script first, so a refused one does not run here while everyone else keeps the old one
+    try {
+      await world.network.upload(file)
+    } catch (err) {
+      return console.error(err)
+    }
+    // ignore if saved again while uploading
+    if (saveRef.current !== n) return
     // cache file locally so this client can insta-load it
     world.loader.insert('script', url, file)
     // update blueprint locally (also rebuilds apps)
+    const blueprint = world.blueprints.get(app.blueprint.id)
     const version = blueprint.version + 1
     world.blueprints.modify({ id: blueprint.id, version, script: url })
-    // upload script
-    await world.network.upload(file)
     // broadcast blueprint change to server + other clients
     world.network.send('blueprintModified', { id: blueprint.id, version, script: url })
   }

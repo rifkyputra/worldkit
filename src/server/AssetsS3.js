@@ -28,6 +28,8 @@ const contentTypes = {
   gltf: 'model/gltf+json',
   glb: 'model/gltf-binary',
   obj: 'model/obj',
+  // App scripts: plain text, never a type a page can run
+  js: 'text/plain; charset=utf-8',
   // Other
   json: 'application/json',
   pdf: 'application/pdf',
