@@ -1072,14 +1072,18 @@ function App({ world, hidden }) {
     const filename = `${hash}.${ext}`
     // canonical url to this file
     const url = `asset://${filename}`
+    // upload model first, so a refused one changes nothing
+    try {
+      await world.network.upload(file)
+    } catch (err) {
+      return console.error(err)
+    }
     // cache file locally so this client can insta-load it
     const type = extToType[ext]
     world.loader.insert(type, url, file)
     // update blueprint locally (also rebuilds apps)
-    const version = blueprint.version + 1
+    const version = world.blueprints.get(blueprint.id).version + 1
     world.blueprints.modify({ id: blueprint.id, version, model: url })
-    // upload model
-    await world.network.upload(file)
     // broadcast blueprint change to server + other clients
     world.network.send('blueprintModified', { id: blueprint.id, version, model: url })
   }

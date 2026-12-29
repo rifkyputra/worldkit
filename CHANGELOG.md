@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - builder: right-clicking another app works the first time when the sidebar opened under the pointer
 - builder: undoing a move also restores the app's scale
 - server: when a builder disconnects, apps they were moving are released at the last received position and saved, and apps they were still uploading are removed
+- builder: scripts saved in the editor or imported with a `.hyp` file reach the server and other players again
+- builder: every refused upload shows the server's message and leaves the app as it was
 
 ## [v0.17.0]
 

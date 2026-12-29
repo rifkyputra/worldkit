@@ -96,3 +96,9 @@ test('WORLD: absolute is used as-is, relative joins the project root', async () 
   assert.equal(resolveWorldDir('/srv/worldkit/', 'world'), '/srv/worldkit/world')
   assert.equal(resolveWorldDir('/srv/worldkit/', '../world'), '/srv/world')
 })
+
+test('F-F: scripts can be uploaded, types a browser runs as a page cannot', () => {
+  const { uploadExtAllowlist } = withEnv(baseEnv(), () => loadConfig())
+  assert.ok(uploadExtAllowlist.has('js'))
+  for (const ext of ['html', 'htm', 'svg', 'xml', 'mjs', 'css']) assert.equal(uploadExtAllowlist.has(ext), false, ext)
+})

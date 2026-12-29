@@ -100,15 +100,25 @@ fastify.register(statics, {
   },
 })
 if (world.assetsDir) {
-  fastify.register(statics, {
-    root: world.assetsDir,
-    prefix: '/assets/',
-    decorateReply: false,
-    setHeaders: res => {
-      // all assets are hashed & immutable so we can use aggressive caching
-      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable') // 1 year
-      res.setHeader('Expires', new Date(Date.now() + 31536000000).toUTCString()) // older browsers
-    },
+  fastify.register(async scope => {
+    // Builders upload app scripts, which clients fetch as text. Send them as plain text and forbid guessing the
+    // type, so no page can run one with a <script> tag. (`setHeaders` below cannot do this: the static plugin
+    // sets its own content type after it.)
+    scope.addHook('onSend', async (req, reply, payload) => {
+      reply.header('X-Content-Type-Options', 'nosniff')
+      if (/javascript/.test(reply.getHeader('content-type'))) reply.type('text/plain; charset=utf-8')
+      return payload
+    })
+    scope.register(statics, {
+      root: world.assetsDir,
+      prefix: '/assets/',
+      decorateReply: false,
+      setHeaders: res => {
+        // all assets are hashed & immutable so we can use aggressive caching
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable') // 1 year
+        res.setHeader('Expires', new Date(Date.now() + 31536000000).toUTCString()) // older browsers
+      },
+    })
   })
 }
 fastify.register(multipart, {

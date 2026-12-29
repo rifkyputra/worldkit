@@ -9,8 +9,9 @@ import path from 'node:path'
 
 const WEAK_JWT_SECRETS = new Set(['', 'hyper', 'secret', 'changeme', 'password', 'jwt', 'dev'])
 
-// Extensions a builder is allowed to upload. DOM-executable types (html, svg, js, …) are excluded
-// on purpose: assets are served and must never become an XSS vector.
+// Extensions a builder is allowed to upload. DOM-executable types (html, svg, …) are excluded
+// on purpose: assets are served and must never become an XSS vector. App scripts (js) are allowed because
+// the server sends them as plain text (see `/assets/` in index.js), which no page can run.
 const UPLOAD_EXT_ALLOWLIST = new Set([
   // models / avatars / worlds
   'glb', 'gltf', 'vrm', 'hyp',
@@ -22,6 +23,8 @@ const UPLOAD_EXT_ALLOWLIST = new Set([
   'mp4', 'webm',
   // environment
   'hdr',
+  // app scripts
+  'js',
 ])
 
 function req(name) {

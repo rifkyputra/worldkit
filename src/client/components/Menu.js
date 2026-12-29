@@ -809,7 +809,13 @@ export function MenuItemFile({ world, label, hint, kind: kindName, value, onChan
     }
     setLoading(newValue)
     // upload file
-    await world.network.upload(file)
+    try {
+      await world.network.upload(file)
+    } catch (err) {
+      console.error(err)
+      if (nRef.current === n) setLoading(null)
+      return
+    }
     // ignore if new value/upload
     if (nRef.current !== n) return
     // cache file locally so this client can insta-load it
