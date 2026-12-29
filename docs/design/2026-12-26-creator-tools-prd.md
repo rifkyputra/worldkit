@@ -1,12 +1,12 @@
 # WorldKit creator tools
 
-**Product requirements document** · Draft 0.2 · 26 December 2026
+**Product requirements document** · Draft 0.3 · 29 December 2026
 
 A builder should be able to package a café’s light switch and two lamps, place the set twice and let visitors operate each set independently. Undoing a placement should leave another builder’s work intact.
 
 ## Product decision
 
-Extend the existing browser builder and JavaScript app runtime in small increments. Fix two existing editing bugs, then ship groups and configuration warnings. Both features improve existing apps without new packet types or a new package format. Test them with real builders before starting the groundwork that undo and scene composition need.
+Extend the existing browser builder and JavaScript app runtime in small increments. Fix the existing editing bugs, then ship groups and configuration warnings. Both features improve existing apps without new packet types or a new package format. Test them with real builders before starting the groundwork that undo and scene composition need.
 
 **Why now** — A creator can share a single app today. Sharing a working set still requires rebuilding the layout, reconnecting apps and testing updates with another player.
 
@@ -16,11 +16,11 @@ Extend the existing browser builder and JavaScript app runtime in small incremen
 
 | Order | Capability | What the creator gains | Depends on |
 | --- | --- | --- | --- |
-| Fixes | Two editing bugs | Undo restores size. A dropped connection no longer leaves an object stuck. | Nothing new |
+| Fixes | Four editing bugs | Undo restores size. A dropped connection no longer leaves an object stuck. Edits survive a server restart. Scripts reach the other players. | Nothing new |
 | 01 | App groups | One switch can address several lamps, connected from the sidebar. | Existing events |
 | 02 | Configuration warnings | The sidebar points to a missing field or mesh. | Existing fields |
 | Gate | Builder check | Evidence that groups and warnings help before larger work starts. | 01 and 02 |
-| Groundwork | Shared editing base | Builders can select several objects and move them without restarting their scripts. | Builder check |
+| Groundwork | Shared editing base | Builders can select several objects and move them without restarting their scripts. | F3, F4 and builder check |
 | 03 | Undo and redo | A builder can reverse an edit without overwriting someone else’s work. | Groundwork |
 | 04 | Scene composition | A single file can carry a working set of apps. | 01, 02 and 03 |
 | 05 | State replication | App authors can share the current light state without custom sync code. | Groundwork and the scope checkpoint |
@@ -35,16 +35,20 @@ The work ships as two releases. The **core release** covers the fixes, groundwor
 
 Baseline — [WorldKit 0.17.0 · 5a5aa96](https://github.com/rifkyputra/worldkit/tree/5a5aa96bacf39691150173e60974e1322812cf31) · [App scripting](https://github.com/rifkyputra/worldkit/blob/5a5aa96bacf39691150173e60974e1322812cf31/docs/scripting/app/App.md)
 
-## Fixes · Two editing bugs
+## Fixes · Four editing bugs
 
 **Builder story** — When I undo a resize, the lamp returns to its earlier size. When another builder loses connection while dragging a lamp, I can still pick it up, and its position is saved.
 
 Undo records an object’s size but does not restore it. The server marks an object as being moved or uploaded, and never clears that mark if the builder disconnects. Saving skips marked objects, so later changes to them can be lost.
 
+Draft 0.3 adds two bugs found on 29 December 2026 by running `main` at ebb7307. Stopping the server exits without saving, so edits since the last save are lost, up to a minute with the default setting. The server also refuses `.js` files without telling the builder. A script saved in the editor runs only in that builder’s browser, and a `.hyp` file loses its script on import. Undo and recovery (03, P3) rely on the first fix. Scene composition (04) cannot work without the second.
+
 ### Required behavior
 
 - **F1 · Size.** Undoing a move restores position, rotation and scale. This repairs the current local undo. Feature 03 later replaces it.
 - **F2 · Disconnects.** When a builder disconnects, release every object they were moving at its last received position and save it. Remove any object whose upload they had not finished. Tell the other browsers about both changes.
+- **F3 · Shutdown.** When the server is asked to stop, apply the edits already received, finish held objects and uploads as in F2, then save before exiting. A change made during a save, or a write that fails, stays queued for the next save. A failed save at shutdown is logged and gives a non-zero exit code. A world with saving disabled still saves nothing.
+- **F4 · Scripts.** Builders can upload `.js` files. Visitors cannot. The server sends stored scripts as plain text that no web page can run. When the server refuses any file, show its message to the builder and keep the app as it was for everyone, including that builder.
 
 ### Acceptance tests
 
@@ -53,6 +57,10 @@ Undo records an object’s size but does not restore it. The server marks an obj
 | F-A | Resize a lamp, then undo. | Both browsers show the earlier size. |
 | F-B | Disconnect builder A in the middle of a drag. Let builder B move a different lamp. Save and restart. | The first lamp keeps its last received position and can be selected. |
 | F-C | Disconnect builder A in the middle of an upload. | The unfinished object disappears for everyone. |
+| F-D | Place one lamp and hold another, then stop the server before the next save. Restart. | Both lamps are there, the held one at its last received position and selectable. |
+| F-E | Move a lamp while the world is saving. Make one database write fail. | The later position and the failed write are both saved the next time. |
+| F-F | Save a script in the editor and import a `.hyp` file with a script. Join from a second browser, then restart. | Both scripts run on the server and in both browsers. A visitor’s script upload is refused. |
+| F-G | Have the server refuse a script, a model and a scene import. | The builder sees each message. No app or scene changes in any browser. |
 
 References — [WorldKit builder](https://github.com/rifkyputra/worldkit/blob/5a5aa96bacf39691150173e60974e1322812cf31/src/core/systems/ClientBuilder.js) · [Server disconnects and saving](https://github.com/rifkyputra/worldkit/blob/5a5aa96bacf39691150173e60974e1322812cf31/src/core/systems/ServerNetwork.js)
 
@@ -296,7 +304,9 @@ Supply a floor, one working switch app, two lamps sharing a blueprint with a mis
 
 ## Implementation and rollout
 
-**First deliverable** — Ship the two fixes. Then add group membership, the sidebar field, scoped local messages and teardown tests. Include a plain switch and lamp example with the API. Release configuration warnings next, then run the builder check before taking on larger changes.
+**First deliverable** — Ship the first two fixes. Then add group membership, the sidebar field, scoped local messages and teardown tests. Include a plain switch and lamp example with the API. Release configuration warnings next, then run the builder check before taking on larger changes.
+
+**Status on 29 December 2026** — F1, F2, groups and configuration warnings are merged. The builder check kit is ready and its five rounds are still open. F3 and F4 come next and do not wait for those rounds.
 
 ### Suggested issue sequence
 
@@ -304,10 +314,12 @@ Supply a floor, one working switch app, two lamps sharing a blueprint with a mis
 | --- | --- | --- |
 | WK-F1 | Restore scale in the current undo. | F-A. |
 | WK-F2 | Release moved objects and remove unfinished uploads on disconnect. | F-B and F-C. |
+| WK-F3 | Save when the server stops. Keep changes that arrive during a save. | F-D and F-E. |
+| WK-F4 | Accept builder scripts, send them as plain text and report every refused upload. | F-F and F-G. |
 | WK-G | Add group methods to app and world proxies and a saved Groups field to the sidebar. Clean up at app teardown. | G-A to G-D and a two-lamp example where sending to a group adds no network traffic. |
 | WK-V | Evaluate field and model rules. Surface cached issues in the sidebar. | V-A to V-D and a builder fixing a lamp without logs. |
 | Gate | Run the builder check. | Four of five builders finish within five minutes. |
-| WK-B5 | Add the two-browser test command and run it on pull requests. | F-A to F-C pass automatically. |
+| WK-B5 | Add the two-browser test command and run it on pull requests. | F-A to F-D and F-F pass automatically. |
 | WK-B1 | Send and check the protocol version. | B-A. |
 | WK-B3 | Move apps without restarting them. | B-C, and B-B with one lamp. |
 | WK-B2 | Add multi-select to the builder. | B-B. |
